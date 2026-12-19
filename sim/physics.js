@@ -1,0 +1,324 @@
+/* Per-satellite physics: compute, radiation upsets, power, thermal, hardware
+   protection and aging. SIMULATED PHYSICS.
+
+   One code path serves two purposes:
+
+   - TRUTH mode (ctx.expected = false): the simulated world. Particle upsets
+     are sampled from the counter-based generator, parameters are the unit's
+     hidden truth values, and every number a visitor sees comes from here.
+   - EXPECTED mode (ctx.expected = true): Vantage's look-ahead model. The same
+     equations run with the parameters Vantage BELIEVES (datasheet values,
+     telemetry estimates, learned corrections), and the random processes are
+     replaced by their expected values: an upset rate becomes an accumulated
+     hazard instead of a coin flip. Predictions therefore come from the same
+     physics as the world, but from what Vantage knows rather than from what
+     is true.
+
+   Hardware protections in this file (DVFS throttle, thermal trip,
+   overcurrent trip, watchdog reboot, undervoltage shed) exist on every
+   satellite whether or not Vantage is running. They are the conventional
+   last line of defence Vantage is compared against, not part of Vantage. */
+
+import { rand, poissonFromUniform, randNormal, CH } from './rng.js';
+import { VERIF } from './workloads.js';
+import { LIMITS, ENV_LOAD, AGING } from './hardware.js';
+import { SIGMA_SB, KELVIN, K_BOLTZ_EV } from './constants.js';
+
+const DRAIN_SEC = 180;   // the scheduler works a backlog off over ~3 minutes
+const BACKUP_SEU_SCALE = 0.05; // the cold spare is radiation-hardened
+
+export const COMPUTING = new Set(['primary', 'backup']);
+
+export function capacityCU(sat, P) {
+  if (sat.mode === 'primary') return P.capCU;
+  if (sat.mode === 'backup' && P.backup) return P.capCU * P.backup.capFrac;
+  return 0;
+}
+
+export function utilCap(sat) {
+  return Math.min(sat.cmdCap, sat.throttled ? 0.5 : 1);
+}
+
+export function processorPower(sat, P, util) {
+  switch (sat.mode) {
+    case 'primary': return P.pIdleW + (P.pMaxW - P.pIdleW) * util;
+    case 'backup': return P.backup ? P.backup.pIdleW + (P.backup.pMaxW - P.backup.pIdleW) * util : 0;
+    case 'backup-start': return P.backup ? P.backup.pIdleW : 0;
+    case 'rebooting': return P.pIdleW * 0.6;
+    default: return 0; // tripped, off, power-cycle
+  }
+}
+
+/* Timed mode transitions: reboots finishing, a spare finishing its start
+   sequence, a power cycle completing, a load shed ending. */
+export function advanceModes(ctx, sat, P, wls) {
+  const t = ctx.t;
+  if (sat.mode === 'rebooting' && t >= sat.modeUntil) {
+    sat.mode = sat.onBackup ? 'backup' : 'primary';
+    ctx.emit('compute:reboot-done', sat);
+  } else if (sat.mode === 'power-cycle' && t >= sat.modeUntil) {
+    sat.mode = 'primary';
+    sat.onBackup = false;
+    ctx.emit('power:cycle-done', sat);
+  } else if (sat.mode === 'backup-start' && t >= sat.modeUntil) {
+    let ok;
+    if (ctx.expected) ok = true; // success probability is carried separately in look-ahead
+    else ok = !sat.backupDead && rand(ctx.seed, sat.idx, ctx.k, CH.BACKUP_START) < P.backup.pStart;
+    if (ok) {
+      sat.mode = 'backup';
+      sat.onBackup = true;
+      ctx.emit('compute:backup-online', sat);
+    } else {
+      sat.backupDead = true;
+      sat.onBackup = false;
+      sat.mode = sat.primaryAvailable ? 'primary' : 'off';
+      ctx.emit('compute:backup-failed', sat);
+    }
+  } else if (sat.mode === 'off' && sat.offReason === 'undervoltage' && sat.soc > 0.30) {
+    sat.mode = sat.onBackup ? 'backup' : 'primary';
+    sat.offReason = null;
+    ctx.emit('power:restored', sat);
+  }
+  // reloading weights finishes
+  for (const w of wls) {
+    if (w.host === sat.idx && w.state === 'reload' && t >= w.reloadUntil) {
+      w.state = 'run';
+      w.weightsBad = false;
+      ctx.emit('compute:weights-reloaded', sat, { wid: w.id });
+    }
+  }
+}
+
+/* Compute: arrivals, utilisation, allocation by criticality, processing,
+   buffer overflow, and the radiation upset process. Returns utilisation. */
+export function computeStep(ctx, sat, P, wls) {
+  const dt = ctx.dt;
+  let C = capacityCU(sat, P);
+  const seuRate = (sat.mode === 'backup' ? BACKUP_SEU_SCALE : 1) * P.seuRate;
+  const upsetMean = seuRate * sat.flux.total * dt / 3600;
+
+  // expected-mode functional-interrupt downtime shrinks usable capacity
+  if (ctx.expected && C > 0) {
+    const sefiPerSec = seuRate * sat.flux.total / 3600 * P.fSefi;
+    C *= 1 / (1 + sefiPerSec * P.rebootSec);
+  }
+
+  const hosted = [];
+  for (const w of wls) if (w.host === sat.idx) hosted.push(w);
+
+  // arrivals land in every hosted buffer regardless of processing state
+  for (const w of hosted) {
+    w.arrived += w.rate * dt;
+    w.backlog += w.rate * dt;
+  }
+
+  const running = hosted.filter((w) => w.state === 'run');
+  const ucap = utilCap(sat);
+  let util = 0;
+  for (const w of hosted) w.alloc = 0;
+
+  if (C > 0) {
+    const phantom = sat.runawayU * C;
+    let demand = phantom;
+    const want = new Map();
+    for (const w of running) {
+      const ov = VERIF[w.verif].overhead;
+      const tasks = Math.min(w.backlog / dt, w.rate + w.backlog / DRAIN_SEC);
+      const cu = Math.max(0, tasks) * w.taskWork * ov;
+      want.set(w, cu);
+      demand += cu;
+    }
+    util = Math.min(ucap, demand / C);
+    let avail = Math.max(0, util * C - Math.min(phantom, util * C));
+    for (const crit of [3, 2, 1]) {
+      const group = running.filter((w) => w.crit === crit);
+      const gDemand = group.reduce((s, w) => s + want.get(w), 0);
+      if (gDemand <= 0) continue;
+      const f = Math.min(1, avail / gDemand);
+      for (const w of group) w.alloc = want.get(w) * f;
+      avail -= gDemand * f;
+    }
+    for (const w of running) {
+      const ov = VERIF[w.verif].overhead;
+      const done = Math.min(w.backlog, w.alloc * dt / (w.taskWork * ov));
+      w.backlog -= done;
+      w.delivered += done;
+      if (w.weightsBad) w.corrupt += done; // common-mode: redundancy cannot see it
+      if (ctx.expected) {
+        // expected-mode expected crash losses
+        const sefi = upsetMean * P.fSefi;
+        w.lost += sefi;
+      }
+    }
+
+    // radiation upsets
+    const totalAlloc = running.reduce((s, w) => s + w.alloc, 0);
+    if (ctx.expected) {
+      const sdc = upsetMean * P.fSdc * util;
+      if (totalAlloc > 0) {
+        for (const w of running) {
+          const share = w.alloc / totalAlloc;
+          const cov = VERIF[w.verif].coverage;
+          const e = sdc * share;
+          w.hUndet = (w.hUndet || 0) + e * (1 - cov);
+          w.caught += e * cov;
+          if (!VERIF[w.verif].corrects) w.backlog += e * cov;
+          w.corrupt += e * (1 - cov);
+        }
+      }
+      sat.hSefi = (sat.hSefi || 0) + upsetMean * P.fSefi;
+    } else {
+      const n = poissonFromUniform(upsetMean, rand(ctx.seed, sat.idx, ctx.k, CH.UPSET_COUNT));
+      for (let j = 0; j < n; j++) {
+        const uk = rand(ctx.seed, sat.idx, ctx.k, CH.UPSET_KIND * 1000 + j);
+        if (uk < P.fSefi) {
+          // functional interrupt: the processor hangs and the watchdog reboots it
+          sat.counters.sefi += 1;
+          for (const w of running) w.lost += Math.min(1, w.backlog + 1);
+          sat.mode = 'rebooting';
+          sat.modeUntil = ctx.t + P.rebootSec;
+          ctx.emit('compute:sefi', sat, { rebootSec: P.rebootSec });
+          break;
+        } else if (uk < P.fSefi + P.fSdc * util && totalAlloc > 0) {
+          // silent data corruption in an active computation
+          const ut = rand(ctx.seed, sat.idx, ctx.k, CH.UPSET_TARGET * 1000 + j) * totalAlloc;
+          let acc = 0, w = running[running.length - 1];
+          for (const r of running) { acc += r.alloc; if (ut <= acc) { w = r; break; } }
+          const cov = VERIF[w.verif].coverage;
+          if (rand(ctx.seed, sat.idx, ctx.k, CH.UPSET_DETECT * 1000 + j) < cov) {
+            w.caught += 1;
+            sat.counters.sdcCaught += 1;
+            if (!VERIF[w.verif].corrects) w.backlog += 1;
+            ctx.emit('compute:sdc-caught', sat, { wid: w.id, verif: w.verif });
+          } else {
+            w.corrupt += 1;
+            sat.counters.sdcEscaped += 1;
+            ctx.emit('compute:sdc-escaped', sat, { wid: w.id, verif: w.verif });
+          }
+        }
+      }
+    }
+  }
+
+  // buffer overflow: the oldest input is dropped
+  for (const w of hosted) {
+    if (w.backlog > w.bufferCap) {
+      const over = w.backlog - w.bufferCap;
+      w.lost += over;
+      w.backlog = w.bufferCap;
+      if (!ctx.expected && over > 0.5 && !w.overflowing) {
+        w.overflowing = true;
+        ctx.emit('compute:buffer-overflow', sat, { wid: w.id });
+      }
+    } else if (w.overflowing && w.backlog < w.bufferCap * 0.8) {
+      w.overflowing = false;
+    }
+  }
+
+  sat.util = sat.mode === 'primary' || sat.mode === 'backup' ? util : 0;
+  sat.pProc = processorPower(sat, P, sat.util);
+  return util;
+}
+
+export function powerStep(ctx, sat, P) {
+  const dt = ctx.dt;
+  const gen = sat.sunlit ? P.arrayW * sat.arrayHealth * 0.93 : 0;
+  const heater = sat.heater ? P.heaterW : 0;
+  const load = P.busW + heater + sat.pProc + sat.latchW + sat.islW;
+  const cap = P.battWh * sat.battHealth;
+  let dWh = (gen - load) * dt / 3600;
+  dWh = dWh > 0 ? dWh * 0.95 : dWh / 0.95;
+  sat.soc = Math.max(0, Math.min(1, sat.soc + dWh / cap));
+  sat.gen = gen;
+  sat.load = load;
+  sat.energy.procWh += (sat.pProc + sat.latchW) * dt / 3600;
+  sat.energy.islWh += sat.islW * dt / 3600;
+  sat.energy.totalWh += load * dt / 3600;
+  // bus undervoltage: the power subsystem sheds the payload by itself
+  if (sat.soc < LIMITS.socSafe && (COMPUTING.has(sat.mode) || sat.mode === 'backup-start')) {
+    sat.mode = 'off';
+    sat.offReason = 'undervoltage';
+    ctx.emit('power:undervoltage', sat);
+  }
+}
+
+export function thermalStep(ctx, sat, P) {
+  const dt = ctx.dt;
+  const Rjp = P.Rjp * sat.rjpMult;
+  const qJ = sat.pProc + sat.latchW;
+  const flow = (sat.Tj - sat.Tp) / Rjp;
+  sat.Tj += dt / P.Cj * (qJ - flow);
+  const TpK = sat.Tp + KELVIN;
+  const env = (sat.sunlit ? ENV_LOAD.sunWm2 : ENV_LOAD.eclWm2) * P.radArea;
+  const rej = P.eps * SIGMA_SB * P.radArea * TpK * TpK * TpK * TpK;
+  const heater = sat.heater ? P.heaterW : 0;
+  sat.Tp += dt / P.Cp * (flow + P.busW + heater + sat.islW + env - rej);
+  if (sat.Tp < LIMITS.tHeaterOn) sat.heater = true;
+  else if (sat.Tp > LIMITS.tHeaterOn + 5) sat.heater = false;
+}
+
+/* Conventional hardware protection. Present in BOTH policies. */
+export function protectionStep(ctx, sat, P, wls) {
+  if (COMPUTING.has(sat.mode)) {
+    if (!sat.throttled && sat.Tj >= LIMITS.tThrottle) {
+      sat.throttled = true;
+      ctx.emit('thermal:throttle', sat, { Tj: sat.Tj });
+    } else if (sat.throttled && sat.Tj < LIMITS.tWarn) {
+      sat.throttled = false;
+      ctx.emit('thermal:unthrottle', sat, { Tj: sat.Tj });
+    }
+    if (sat.Tj >= LIMITS.tTrip) {
+      sat.mode = 'tripped';
+      sat.throttled = false;
+      sat.counters.trips += 1;
+      sat.health = Math.max(0, sat.health - AGING.tripDamage);
+      for (const w of wls) if (w.host === sat.idx && w.state === 'run') w.lost += Math.min(1, w.backlog + 1);
+      ctx.emit('thermal:trip', sat, { Tj: sat.Tj });
+    }
+  }
+  if (sat.latchW >= 80 && sat.mode !== 'power-cycle' && sat.mode !== 'off' && sat.mode !== 'tripped') {
+    // a hard latch-up draws enough current to trip the rail's own limiter
+    sat.latchW = 0;
+    sat.mode = 'power-cycle';
+    sat.modeUntil = ctx.t + 20;
+    for (const w of wls) if (w.host === sat.idx && w.state === 'run') w.lost += Math.min(1, w.backlog + 1);
+    ctx.emit('power:overcurrent-trip', sat);
+  }
+}
+
+export function agingStep(ctx, sat) {
+  const dt = ctx.dt;
+  if (sat.mode !== 'off' && sat.mode !== 'tripped' && sat.mode !== 'power-cycle') {
+    const TjK = sat.Tj + KELVIN;
+    const acc = Math.exp(AGING.Ea / K_BOLTZ_EV * (1 / 333.15 - 1 / TjK));
+    sat.health -= AGING.k60 * acc * dt;
+  }
+  if (sat.latchW > 0) sat.health -= AGING.latchDamagePerSecPer40W * (sat.latchW / 40) * dt;
+  if (sat.health < 0) sat.health = 0;
+}
+
+/* Telemetry as Vantage receives it: noisy sensors, not the true state. */
+export function senseStep(ctx, sat) {
+  const s = ctx.seed, i = sat.idx, k = ctx.k;
+  const tm = sat.tm;
+  tm.t = ctx.t;
+  tm.Tj = sat.Tj + 0.25 * randNormal(s, i, k, CH.SENSOR_TJ);
+  tm.Tp = sat.Tp + 0.25 * randNormal(s, i, k, CH.SENSOR_TP);
+  tm.pProc = (sat.pProc + sat.latchW) * (1 + 0.01 * randNormal(s, i, k, CH.SENSOR_P));
+  tm.util = sat.util; // the scheduler reads its own utilisation exactly
+  tm.flux = sat.flux.total * (1 + 0.05 * randNormal(s, i, k, CH.SENSOR_FLUX));
+  tm.soc = sat.soc;
+  tm.gen = sat.gen;
+  tm.load = sat.load;
+  tm.mode = sat.mode;
+}
+
+/* Full truth-or-expected step for one satellite (geometry already updated). */
+export function stepSatellite(ctx, sat, P, wls) {
+  advanceModes(ctx, sat, P, wls);
+  computeStep(ctx, sat, P, wls);
+  powerStep(ctx, sat, P);
+  thermalStep(ctx, sat, P);
+  protectionStep(ctx, sat, P, wls);
+  agingStep(ctx, sat);
+}
