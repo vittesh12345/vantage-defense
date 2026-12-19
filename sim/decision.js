@@ -624,7 +624,7 @@ export function explain(S, sat, incident, ranked, selected, noValid, weights) {
     const notes = [];
     if (L.seuScale && Math.abs(L.seuScale - 1) > 0.1) notes.push(`upset rate ${L.seuScale.toFixed(2)}x datasheet`);
     if (L.backupPStart != null && sat.D.backup && Math.abs(L.backupPStart - sat.D.backup.pStart) > 0.03) notes.push(`spare start reliability ${pct(L.backupPStart)} vs datasheet ${pct(sat.D.backup.pStart)}`);
-    if (notes.length) lines.push(`Incident history applied for Vendor ${sat.vendor} hardware (${L.n} incidents): ${notes.join(', ')}.`);
+    if (notes.length) lines.push(`Incident history applied for Vendor ${sat.vendor} hardware (${L.n} incident${L.n === 1 ? '' : 's'}): ${notes.join(', ')}.`);
   }
   return lines;
 }

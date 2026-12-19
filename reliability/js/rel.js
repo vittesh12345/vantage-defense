@@ -15,6 +15,7 @@ const SPARE_DS = PROFILES.B.datasheet.backup.pStart;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (x, d = 0) => (x == null || !isFinite(x) ? '--' : `${(x * 100).toFixed(d)}%`);
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const num = (x, d = 0) => (x == null || !isFinite(x) ? '--' : Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const clock = (t) => { const s = Math.max(0, Math.round(t)); return `T+${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const mins = (s) => (s == null || !isFinite(s) ? '--' : s < 90 ? `${Math.round(s)} s` : `${(s / 60).toFixed(1)} min`);
@@ -78,8 +79,8 @@ function runChain(post) {
   const top = Object.entries(reasons).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([r, n]) => `${n} ${r}`).join(', ');
   steps.push({ d: 'im', k: 'Candidate nodes', v: cands ? `${okN} of ${cands.length}` : '--', t: cands ? `Satellites with spare capacity, energy, acceptable radiation and a live crosslink route. Rejected: ${esc(top)}.` : '' });
   const runner = dec ? dec.options.filter((o) => o.valid && o !== sel && !o.unavailable).sort((a, b) => b.utility - a.utility)[0] : null;
-  steps.push({ d: 'im', k: 'Decision', v: sel ? (sel.action === 'transfer' && sel.target != null ? `Transfer to ${S.sats[sel.target].id}` : sel.label) : '--', t: sel ? `Utility ${sel.utility.toFixed(1)}${runner ? ` against ${esc(runner.label.toLowerCase())} at ${runner.utility.toFixed(1)}` : ''}; ${dec.options.filter((o) => !o.valid && !o.unavailable).length} options rejected on hard limits.` : '' });
-  steps.push({ d: 'im', k: 'Migration', v: xfer && done ? mins(done.t - xfer.t) : '--', t: xfer ? `${xfer.data.sizeGB} GB checkpoint over ${xfer.data.path.length - 1} crosslink hops at ${xfer.data.rateGbps.toFixed(1)} Gbps, <b>${drops} link drop${drops === 1 ? '' : 's'}</b> on the way.` : '' });
+  steps.push({ d: 'im', k: 'Decision', v: sel ? (sel.action === 'transfer' && sel.target != null ? `Transfer to ${S.sats[sel.target].id}` : sel.label) : '--', t: sel ? `Utility ${sel.utility.toFixed(1)}${runner ? ` against ${esc(runner.label.toLowerCase())} at ${runner.utility.toFixed(1)}` : ''}; ${plural(dec.options.filter((o) => !o.valid && !o.unavailable).length, 'option')} rejected on hard limits.` : '' });
+  steps.push({ d: 'im', k: 'Migration', v: xfer && done ? mins(done.t - xfer.t) : '--', t: xfer ? `${xfer.data.sizeGB} GB checkpoint over ${plural(xfer.data.path.length - 1, 'crosslink hop')} at ${xfer.data.rateGbps.toFixed(1)} Gbps, <b>${drops} link drop${drops === 1 ? '' : 's'}</b> on the way.` : '' });
   const o = inc && inc.outcome;
   steps.push({ d: 're', k: 'Outcome, recorded', v: inc ? STATE[inc.state] || inc.state : '--', t: o ? `Closed ${mins(inc.closedAt - inc.openedAt)} after opening. Peak junction ${o.peakTj.toFixed(1)} °C against ${o.predicted && o.predicted.peakTj != null ? o.predicted.peakTj.toFixed(1) : '--'} °C predicted. Conditions, options, action and outcome go into the record.` : '' });
   $('chain').innerHTML = steps.map((s) => `<li class="chain-step"><span class="k"><b data-d="${s.d}">${s.d.toUpperCase()}</b>${esc(s.k)}</span><span class="v">${esc(s.v)}</span><span class="t">${s.t}</span></li>`).join('');

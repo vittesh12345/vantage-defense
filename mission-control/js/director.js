@@ -188,7 +188,7 @@ export class Director {
       }
       case 1: {
         title = 'Solar particle event';
-        text = `A solar eruption floods the polar caps with energetic protons. <b>${nExposed} satellites</b> are inside the storm now (violet rings). ${sat.id} is flying into it carrying <b>${esc(wl ? wl.name : 'a critical workload')}</b>. A particle strike can flip a bit inside the processor and silently change an AI result: a fire missed, a vessel invented.`;
+        text = `A solar eruption floods the polar caps with energetic protons. <b>${nExposed} satellite${nExposed === 1 ? '' : 's'}</b> ${nExposed === 1 ? 'is' : 'are'} inside the storm now (violet rings). ${sat.id} is flying into it carrying <b>${esc(wl ? wl.name : 'a critical workload')}</b>. A particle strike can flip a bit inside the processor and silently change an AI result: a fire missed, a vessel invented.`;
         facts = [[`${sat.id} flux index`, sat.tm.flux.toFixed(1)], ['Errors caught and recomputed', String(n.caught)], ['Corrupted results delivered', `${n.escaped} (ground truth)`], ['Peak flux in fleet', Math.max(...S.sats.map((s) => s.flux.total)).toFixed(0)]];
         break;
       }

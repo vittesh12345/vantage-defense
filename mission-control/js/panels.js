@@ -316,7 +316,10 @@ function recoveryStats(sim) {
 }
 
 function recText(r) {
-  if (r.mean != null) return `${num(r.mean / 60, 1)} min<small>${r.n} ${r.label}</small>`;
+  if (r.mean != null) {
+    const lbl = r.n === 1 ? r.label.replace('incidents', 'incident').replace('trips', 'trip') : r.label;
+    return `${num(r.mean / 60, 1)} min<small>${r.n} ${lbl}</small>`;
+  }
   if (r.open) return `not recovered<small>${r.open} unit${r.open > 1 ? 's' : ''} still down</small>`;
   return r.label === 'incidents resolved' ? 'none<small>no incidents</small>' : 'none<small>no thermal trips</small>';
 }

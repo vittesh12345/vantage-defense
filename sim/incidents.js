@@ -45,7 +45,7 @@ export function lessons(inc) {
   }
   if (ev.link && ev.link.transfers) {
     if (ev.link.drops > ev.link.exp + 1) out.push(`${ev.link.drops} crosslink drops at long range where the link model expected ${ev.link.exp.toFixed(2)}. This raises the long-range drop estimate, so future transfer times are predicted longer.`);
-    else out.push(`Crosslink behaved as modelled (${ev.link.drops} drops, ${ev.link.exp.toFixed(2)} expected).`);
+    else out.push(`Crosslink behaved as modelled (${ev.link.drops} drop${ev.link.drops === 1 ? '' : 's'}, ${ev.link.exp.toFixed(2)} expected).`);
   }
   if (ev.sdc && ev.sdc.exp > 0.3) {
     const ratio = ev.sdc.obs / ev.sdc.exp;
