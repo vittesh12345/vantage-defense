@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Reliability engine · Vantage</title>
+<meta name="description" content="How Vantage connects spacecraft maintenance, radiation-aware computing and workload management in one engine, records every incident, and learns from the record. Built on a simulated incident corpus, clearly labelled." />
+<meta name="robots" content="index, follow" />
+<meta name="theme-color" content="#0e0f12" />
+<link rel="canonical" href="https://vantage.industries/reliability/" />
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Vantage" />
+<meta property="og:title" content="Reliability engine · Vantage" />
+<meta property="og:description" content="One engine for spacecraft maintenance, radiation-aware computing and workload management, with an incident database that improves every decision." />
+<meta property="og:url" content="https://vantage.industries/reliability/" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Reliability engine · Vantage" />
+<meta name="twitter:description" content="One engine for spacecraft maintenance, radiation-aware computing and workload management, with an incident database that improves every decision." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../styles/tokens.css">
+<link rel="stylesheet" href="../styles/site.css">
+<link rel="stylesheet" href="rel.css">
+<noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
+</head>
+<body class="has-dark-hero">
+
+<a class="skip-link" href="#main">Skip to main content</a>
+<header id="hdr">
+  <div class="wrap">
+    <nav class="nav-pill">
+      <a class="brand" href="../">
+        <span class="mark">
+          <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+            <polygon points="45.6,19.1 2.6,48.1 19.0,58.8 34.9,53.8 18.8,46.6 45.6,26.3"/>
+            <polygon points="54.4,19.1 97.4,48.1 81.0,58.8 65.1,53.8 81.2,46.6 54.4,26.3"/>
+            <polygon points="29.0,66.9 50.0,80.9 71.0,67.1 57.0,68.9 50.0,73.5 43.0,68.9"/>
+            <circle cx="50" cy="49.8" r="6.3"/>
+          </svg>
+        </span>
+        VANTAGE
+      </a>
+      <div class="navlinks" id="primary-nav">
+        <a href="../mission-control/">Mission Control</a>
+        <a href="./" aria-current="page">Reliability</a>
+        <a href="../#capabilities">Products</a>
+        <a href="../#segments">Who it's for</a>
+        <a class="nav-extra" href="../contact/">Request a briefing</a>
+      </div>
+      <div class="nav-right">
+        <a href="../mission-control/" class="nav-cta"><span>Simulate a failure</span></a>
+        <button class="nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-nav">
+          <svg viewBox="0 0 24 24" stroke-width="1.6" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- PAGE HEAD (dark) -->
+  <section class="sec sec-wide page-head tone-dark" id="top">
+    <div class="wrap">
+      <span class="eyebrow reveal">Reliability engine</span>
+      <h1 class="reveal">Every failure makes the next decision better.</h1>
+      <p class="lede reveal">Vantage runs three jobs that are usually separate tools as one engine: predicting spacecraft faults, protecting AI computation from radiation, and moving workloads across the constellation. Every incident it handles is recorded with the conditions before it, the options it weighed, what it did and what happened. That record is what improves the next decision.</p>
+      <div class="rel-cta reveal">
+        <a class="btn btn-solid" href="../mission-control/">Simulate a satellite failure</a>
+        <a class="btn" href="#incidents">Explore the incident database</a>
+      </div>
+      <div class="page-meta reveal">
+        <span id="meta-records">-- simulated incidents</span>
+        <span>3 hardware vendors</span>
+        <span id="meta-episodes">-- randomized episodes</span>
+        <span>Simulated training data · experimental learning</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- THE LOOP (light) -->
+  <section class="sec sec-wide tone-light" id="loop">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">One engine</span>
+        <h2>Outputs of one discipline are inputs to the next.</h2>
+        <p>The chain below is the guided failure in Mission Control, recomputed in your browser as this page loaded. Each step is a number the simulation produced, tagged with the part of Vantage that acted on it.</p>
+      </div>
+      <ol class="chain-grid" id="chain" aria-live="polite">
+        <li class="chain-step placeholder"><span class="mono">Running the guided scenario</span></li>
+      </ol>
+      <p class="rel-foot mono" id="chain-foot"></p>
+      <div class="disc-key">
+        <span><b data-d="pm">PM</b> Predictive maintenance</span>
+        <span><b data-d="rc">RC</b> Radiation-aware computing</span>
+        <span><b data-d="im">IM</b> Infrastructure management</span>
+        <span><b data-d="re">RE</b> Reliability engine</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- INCIDENT DATABASE (dark) -->
+  <section class="sec sec-wide tone-dark" id="incidents">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Incident database</span>
+        <h2>What failed, what came before it, what was tried, what worked.</h2>
+        <p>Every record is structured the same way, so records can be compared across satellites, vendors and conditions. These records are <b>simulated</b>: generated by the Vantage simulator on randomized scenarios, plus any incidents you trigger in Mission Control in this browser. None describes a real spacecraft.</p>
+      </div>
+      <div class="db frame">
+        <div class="frame-bar"><span>INCIDENT DATABASE · vantage.incident/1</span><span class="grow" id="db-count"></span><span class="tag-sim">SIMULATED</span></div>
+        <div class="db-filters">
+          <label><span>Source</span><select id="f-source"><option value="all">All</option><option value="simulated-corpus">Simulated corpus</option><option value="mission-control">This browser</option></select></label>
+          <label><span>Incident</span><select id="f-kind"><option value="all">All kinds</option></select></label>
+          <label><span>Vendor</span><select id="f-vendor"><option value="all">All</option><option value="A">Vendor A</option><option value="B">Vendor B</option><option value="C">Vendor C</option></select></label>
+          <label><span>Outcome</span><select id="f-state"><option value="all">All</option><option value="resolved">Resolved</option><option value="failed">Failed</option><option value="escalated">Escalated</option><option value="unresolved">Open at end</option></select></label>
+        </div>
+        <div class="db-body">
+          <div class="db-list" id="db-list" role="listbox" aria-label="Incidents"></div>
+          <article class="db-detail" id="db-detail" aria-live="polite"></article>
+        </div>
+      </div>
+      <div class="rel-actions" id="action-stats"></div>
+    </div>
+  </section>
+
+  <!-- LEARNING (light) -->
+  <section class="sec sec-wide tone-light" id="learning">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">How history improves decisions</span>
+        <h2>Datasheets describe hardware on the ground. The record describes it in orbit.</h2>
+        <p>In this simulation each vendor's hardware secretly behaves differently from its datasheet, the way real hardware does. Vantage is never told. It reads the gap from incident records: how many corruptions verification caught against how many the datasheet predicted, how long reboots took, whether spares started, how often long-range crosslinks dropped. Each estimate is a Bayesian posterior with a 90% interval.</p>
+      </div>
+      <div class="learn-grid" id="learn-grid"></div>
+      <p class="rel-foot mono">Dashed line: the simulator's hidden truth, shown only because this is a simulation. The policy never reads it. Experimental learning on simulated training data.</p>
+
+      <div class="arms">
+        <div class="sec-head" style="margin-top:var(--spacing-64)">
+          <h3 class="h3">Same scenarios, with and without history.</h3>
+          <p>Each of the randomized episodes was run twice from the same seed: once with Vantage using the posterior learned from earlier episodes, once with datasheets only. Same faults, same particle hits. The difference is what the record is worth.</p>
+        </div>
+        <div class="frame"><div class="frame-bar"><span>LEARNING EXPERIMENT · tools/build-corpus.mjs</span><span class="grow"></span><span class="tag-sim">EXPERIMENTAL</span></div>
+          <div class="table-wrap"><table class="arms-table" id="arms"></table></div>
+        </div>
+        <p class="rel-foot" id="arms-note"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- MOAT (dark) -->
+  <section class="sec sec-wide tone-dark" id="moat">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Why it is hard to replicate</span>
+        <h2>A dashboard can be copied. A record of what works in orbit cannot.</h2>
+        <p>The software on this site can be rebuilt by a good team. What makes the decisions good is the evidence behind them, and evidence only accumulates by flying, failing and recording it.</p>
+      </div>
+      <div class="moat">
+        <div class="moat-col">
+          <h3>A competitor can build</h3>
+          <ul>
+            <li>A telemetry dashboard for its own satellites</li>
+            <li>An anomaly model trained on one fleet's healthy data</li>
+            <li>A scheduler that moves work when a node is busy</li>
+            <li>Radiation maps from public space-weather feeds</li>
+          </ul>
+        </div>
+        <div class="moat-col moat-hard">
+          <h3>A competitor cannot download</h3>
+          <ul>
+            <li><b>A validated database of failures</b>, each tied to the conditions that preceded it</li>
+            <li><b>Hardware-specific behavior in orbit</b>, per manufacturer and part, against its datasheet</li>
+            <li><b>The environment each failure happened in</b>: flux, latitude, eclipse, temperature, load</li>
+            <li><b>Which recovery strategies actually worked</b>, measured, across manufacturers and missions</li>
+          </ul>
+        </div>
+      </div>
+      <p class="moat-note" id="moat-note"></p>
+    </div>
+  </section>
+
+  <!-- ORBITAL DATA CENTERS (light) -->
+  <section class="sec sec-wide tone-light" id="orbital-data-centers">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Where it goes</span>
+        <h2>From a constellation of satellites to data centers in orbit.</h2>
+        <p>The engine on this site already treats each satellite as a computing node with power, cooling, radiation exposure and network links, and the constellation as one pool of capacity. An orbital data center is the same problem at a larger scale.</p>
+      </div>
+      <div class="odc">
+        <div><span class="lbl-now">Working in the simulation today</span><h3>Constellation scale</h3><p>24 nodes, 26 workloads. Radiation-aware verification per workload, thermal and power prognosis per node, look-ahead recovery decisions, checkpoint transfer over laser crosslinks with link drops.</p></div>
+        <div><span class="lbl-future">Future capability</span><h3>Data-center scale</h3><p>Hundreds of accelerators per platform: placement and scheduling against thermal and power budgets, rack-level fault isolation, radiation-aware job admission, and maintenance planning for servicing missions.</p></div>
+        <div><span class="lbl-future">Future capability</span><h3>Across operators</h3><p>The same incident schema across manufacturers and operators, so a failure mode seen on one platform informs every other one before it recurs.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LABELS (dark) -->
+  <section class="sec tone-dark" id="labels">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">What is what</span>
+        <h2>Every claim on this site carries its label.</h2>
+      </div>
+      <dl class="labels">
+        <div><dt>Simulated physics</dt><dd>Orbits with J2 drift, eclipse, the radiation field (cosmic rays by magnetic latitude, the South Atlantic Anomaly, solar particle events), a two-node thermal network with radiator, battery energy balance, crosslink budgets, particle upsets as a Poisson process. Parameters are stated in the source.</dd></div>
+        <div><dt>Mathematical model</dt><dd>Recursive least-squares estimate of thermal resistance, thermal and power prognosis by forward integration, latch-up and runaway residuals, known-answer tests.</dd></div>
+        <div><dt>Rules-based policy</dt><dd>Recovery decisions: each option simulated 30 minutes ahead on Vantage's belief about the hardware, filtered by hard constraints, scored with stated priority weights. Not a trained AI model.</dd></div>
+        <div><dt>Experimental learning</dt><dd>Conjugate Bayesian updates of vendor upset rates, reboot times, spare start reliability and long-range link drop rates from incident records. Trained on simulated data only.</dd></div>
+        <div><dt>Future capability</dt><dd>Anything marked so is a direction, not something running on this site.</dd></div>
+      </dl>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-top">
+      <div class="foot-brand">
+        <a class="brand" href="../">
+          <span class="mark">
+            <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+              <polygon points="45.6,19.1 2.6,48.1 19.0,58.8 34.9,53.8 18.8,46.6 45.6,26.3"/>
+              <polygon points="54.4,19.1 97.4,48.1 81.0,58.8 65.1,53.8 81.2,46.6 54.4,26.3"/>
+              <polygon points="29.0,66.9 50.0,80.9 71.0,67.1 57.0,68.9 50.0,73.5 43.0,68.9"/>
+              <circle cx="50" cy="49.8" r="6.3"/>
+            </svg>
+          </span>
+          VANTAGE
+        </a>
+        <p>Vantage keeps satellites healthy and the computing they carry correct: predictive maintenance, radiation-aware computing and workload management in one engine, with a record of every incident behind each decision.</p>
+      </div>
+      <div class="foot-col">
+        <h5>Simulation</h5>
+        <a href="../mission-control/">Mission Control</a>
+        <a href="./" aria-current="page">Reliability engine</a>
+        <a href="#incidents">Incident database</a>
+      </div>
+      <div class="foot-col">
+        <h5>Platform</h5>
+        <a href="../orbwatch/">ORBWATCH</a>
+        <a href="../guardian/">GUARDIAN</a>
+        <a href="../demo/">The Command Center</a>
+        <a href="../visualization/">Orbit map</a>
+      </div>
+      <div class="foot-col">
+        <h5>Contact</h5>
+        <a href="../contact/">Request a briefing</a>
+        <span class="plain">contact@vantage.industries</span>
+      </div>
+    </div>
+    <div class="foot-bot">
+      <p>© 2026 Vantage · Assured Space Intelligence</p>
+      <span class="region"><span>SIMULATED DATA LABELLED</span><span>HUMAN-ON-THE-LOOP</span></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../scripts/site.js" defer></script>
+<script type="module" src="js/rel.js"></script>
+</body>
+</html>
