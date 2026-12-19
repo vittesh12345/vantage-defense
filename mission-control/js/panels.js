@@ -369,7 +369,7 @@ export function renderResults(root, res, meta) {
       </tbody></table>
     ${V.crit[1].corrupt > B.crit[1].corrupt + 0.5 ? `<p class="mc-note">Vantage delivered ${num(V.crit[1].corrupt - B.crit[1].corrupt, 1)} more corrupted <b>routine</b> results than ride-out. That is policy, not accident: when the expected error rate of a routine workload (cloud masking, compression, fine-tune shards) is inside its tolerance, Vantage drops verification on it to free capacity and energy for critical work. Critical and important workloads are held to tighter tolerances.</p>` : ''}
     <p class="mc-note">Conventional operations here means static checksum protection, onboard load shedding at 25% battery, and a ground team that acts at ground-station passes (thermal-trip restart after 20 min, runaway kill after 30 min). "Power payloads off" adds a storm doctrine that switches unhardened processors off at the next pass while a radiation alert is active.</p>
-    <button type="button" class="btn btn-block" data-act="project" style="margin-top:10px">Re-run comparison from now</button></div>`;
+    <button type="button" class="btn btn-block mt-12" data-act="project">Re-run comparison from now</button></div>`;
 }
 
 /* ------------------------------------------------------------------ */

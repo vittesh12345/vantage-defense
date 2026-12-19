@@ -48,43 +48,45 @@ export function computeLinks(sats) {
 }
 
 /* Widest path (maximise the bottleneck rate), at most maxHops hops, ties to
-   fewer hops. Returns { path, rate, hops, maxRange } or null. */
+   fewer hops. Returns { path, rate, hops, maxRange } or null.
+
+   Labels are kept per node AND hop count: with a hop limit, the widest way
+   to reach a relay can use up the hops a narrower but shorter way would
+   have left for the rest of the route, so one label per node is not enough.
+   best[h][v] is the widest bottleneck from `from` to v in exactly h hops. */
 export function widestPath(adj, from, to, maxHops = 3) {
   const n = adj.length;
-  const best = new Array(n).fill(-1);
-  const hops = new Array(n).fill(Infinity);
-  const prev = new Array(n).fill(-1);
-  best[from] = Infinity;
-  hops[from] = 0;
-  const done = new Array(n).fill(false);
-  for (let iter = 0; iter < n; iter++) {
-    let u = -1;
-    for (let k = 0; k < n; k++) {
-      if (done[k] || best[k] < 0) continue;
-      if (u < 0 || best[k] > best[u] || (best[k] === best[u] && hops[k] < hops[u])) u = k;
-    }
-    if (u < 0) break;
-    done[u] = true;
-    if (u === to) break;
-    if (hops[u] >= maxHops) continue;
-    for (const e of adj[u]) {
-      const b = Math.min(best[u], e.rate);
-      if (b > best[e.to] || (b === best[e.to] && hops[u] + 1 < hops[e.to])) {
-        best[e.to] = b;
-        hops[e.to] = hops[u] + 1;
-        prev[e.to] = u;
+  if (from === to) return null;
+  const best = [new Float64Array(n).fill(-1)];
+  const prev = [new Int32Array(n).fill(-1)];
+  best[0][from] = Infinity;
+  for (let h = 1; h <= maxHops; h++) {
+    const b = new Float64Array(n).fill(-1);
+    const p = new Int32Array(n).fill(-1);
+    const last = best[h - 1];
+    for (let u = 0; u < n; u++) {
+      // a route ends at its destination and never comes back to its source
+      if (last[u] <= 0 || u === to) continue;
+      for (const e of adj[u]) {
+        if (e.to === from) continue;
+        const c = Math.min(last[u], e.rate);
+        if (c > b[e.to]) { b[e.to] = c; p[e.to] = u; }
       }
     }
+    best.push(b);
+    prev.push(p);
   }
-  if (best[to] <= 0 || !isFinite(hops[to])) return null;
-  const path = [];
-  for (let v = to; v !== -1; v = prev[v]) path.unshift(v);
+  let H = -1, rate = 0;
+  for (let h = 1; h <= maxHops; h++) if (best[h][to] > rate) { rate = best[h][to]; H = h; }
+  if (H < 0) return null;
+  const path = [to];
+  for (let h = H, v = to; h > 0; h--) { v = prev[h][v]; path.unshift(v); }
   let maxRange = 0;
-  for (let h = 0; h + 1 < path.length; h++) {
-    const e = adj[path[h]].find((x) => x.to === path[h + 1]);
+  for (let k = 0; k + 1 < path.length; k++) {
+    const e = adj[path[k]].find((x) => x.to === path[k + 1]);
     if (e) maxRange = Math.max(maxRange, e.range);
   }
-  return { path, rate: best[to], hops: path.length - 1, maxRange };
+  return { path, rate, hops: path.length - 1, maxRange };
 }
 
 /* Bottleneck rate and per-hop ranges of a fixed path at the current

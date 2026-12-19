@@ -63,8 +63,12 @@ window.__mc = app; // for the acceptance tests
 /* Incident history                                                     */
 /* ------------------------------------------------------------------ */
 async function loadHistory() {
+  // a slow or stalled network must not hold the page: after 8 s, decide
+  // from datasheets and say so
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
   try {
-    const r = await fetch('../data/reliability-posterior.json', { cache: 'no-cache' });
+    const r = await fetch('../data/reliability-posterior.json', { cache: 'no-cache', signal: ctl ? ctl.signal : undefined });
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     app.corpusPost = j.posterior;
@@ -72,6 +76,8 @@ async function loadHistory() {
     app.corpusN = j.records;
   } catch {
     app.corpusPost = null;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -133,6 +139,7 @@ function onVantageEvent(ev, sim) {
       app.store.add(toRecord(inc, {
         source: 'mission-control', seed: app.seed, episode, scenario: presetOf(app.preset).label, recordedAt: new Date().toISOString(),
       }));
+      historyNote(); // the count, and a notice if storage refused the record
     }
   }
 }
@@ -255,6 +262,12 @@ function historyNote() {
   else if (mode === 'off') t = 'Decisions use vendor datasheets only.';
   else if (mode === 'corpus') t = `Decisions use what ${app.corpusN} simulated incidents taught about each vendor's hardware.`;
   else t = `Decisions use ${app.corpusN} simulated incidents plus ${local} recorded in this browser.`;
+  if (!app.store.persistent) {
+    const n = app.store.unsaved.size;
+    t += app.store.failure === 'full'
+      ? ` Site storage in this browser is full, so ${n} ${n === 1 ? 'incident' : 'incidents'} recorded here ${n === 1 ? 'is' : 'are'} kept for this visit only. Each new incident tries to save ${n === 1 ? 'it' : 'them'} again.`
+      : ' This browser blocks site storage, so incidents recorded here last for this visit only.';
+  }
   $('sc-note').innerHTML = `${esc(t)} <a href="../reliability/" style="color:var(--fg)">How it learns</a>.`;
 }
 
@@ -267,6 +280,10 @@ function resultsMeta() {
   return { untilLabel: tplus(until), title: presetOf(app.preset).label };
 }
 
+/* Starts the with/without comparison. There is one job at a time, owned by
+   app.projection and stepped by the frame loop: starting a new one (from
+   the Results tab or the guided story) drops the one in progress, so an
+   older job can never write over newer results. */
 function startProjection() {
   const cmp = app.cmp;
   const meta = resultsMeta();
@@ -296,6 +313,7 @@ function startProjection() {
       return false;
     },
   };
+  app.projection = job;
   return job;
 }
 
@@ -349,6 +367,7 @@ function storyAction(k) {
     const until = Math.max(S.t, d.tl.close);
     while (app.cmp.t < until) app.cmp.step();
     d.notes.closed = d.notes.closed ?? S.t;
+    d.pending = null; // acts the fast-forward queued are already past
     d.enter(5);
   }
 }
@@ -422,11 +441,13 @@ function frame(now) {
         app.cmp.step();
         acc -= DT;
         n += 1;
+        // a decision waiting for approval paused the run: stop right here
+        if (app.paused) { acc = 0; break; }
       }
       if (n >= MAX_STEPS_PER_FRAME) acc = 0;
     } else acc = 0;
   }
-  if (app.projection && !app.director.active) {
+  if (app.projection) {
     if (app.projection.step()) app.projection = null;
   }
   if (app.cmp) {
@@ -493,7 +514,7 @@ function wire() {
   $('sc-guided').addEventListener('click', startGuided);
   $('sc-prio').addEventListener('change', () => { app.priorities = $('sc-prio').value; app.cmp.v.setPriorities(app.priorities); banner(`Priorities: ${PRIORITIES[app.priorities].label}. Applies to the next decision.`); });
   $('sc-approval').addEventListener('change', () => { app.approval = $('sc-approval').value; app.cmp.v.setApproval(app.approval); banner(app.approval === 'operator' ? 'Operator approval: decisions will pause the simulation and wait for you.' : 'Autonomous: Vantage executes its recommendation.'); });
-  $('sc-history').addEventListener('change', () => { app.history = $('sc-history').value; app.cmp.v.setLearned(learnedFor(app.history)); historyNote(); banner('Incident history changed. Applies from the next decision.'); });
+  $('sc-history').addEventListener('change', () => { app.history = $('sc-history').value; app.cmp.v.setLearned(learnedFor(app.history), app.history); historyNote(); banner('Incident history changed. Applies from the next decision.'); });
 
   $('story-actions').addEventListener('click', (e) => { const b = e.target.closest('[data-story]'); if (b) storyAction(b.dataset.story); });
 
@@ -504,12 +525,32 @@ function wire() {
     if (dec) { app.ui.decisionIdx = +dec.dataset.dec; app.ui.sig = ''; updateAll(true); return; }
     const ap = e.target.closest('[data-approve]');
     if (ap) {
-      const ok = approve(app.cmp.v.S, app.cmp.v.ctx, app.ui.incidentId, +ap.dataset.approve);
-      if (ok) { setPaused(false); $('banner').hidden = true; app.ui.sig = ''; updateAll(true); }
+      const S = app.cmp.v.S;
+      const inc = S.incidents.find((i) => i.id === app.ui.incidentId);
+      const ok = approve(S, app.cmp.v.ctx, app.ui.incidentId, +ap.dataset.approve);
+      if (!ok) return;
+      app.ui.decisionIdx = null; app.ui.sig = '';
+      if (ok === 'replanned') {
+        setPaused(true);
+        banner('The constellation changed after that plan was made, so Vantage planned again from the current state. Review the new decision and approve it.', 0);
+      } else {
+        // another incident may be waiting for its own approval: stay paused
+        // on it rather than running past it
+        const next = S.incidents.find((i) => i.state === 'awaiting-approval');
+        if (next) {
+          app.ui.incidentId = next.id;
+          setPaused(true);
+          banner(`${ok === 'escalated' ? `Planned again: no valid action was left for ${inc.satId}, so it is in safe mode and escalated to the operator. ` : ''}Decision waiting for your approval on ${next.satId}. The simulation is paused.`, 0);
+        } else if (ok === 'escalated') {
+          setPaused(false);
+          banner(`The constellation changed after that plan was made. Planning again found no valid action for ${inc.satId}, so it is in safe mode and escalated to the operator.`, 9000);
+        } else { setPaused(false); $('banner').hidden = true; }
+      }
+      updateAll(true);
     }
   });
   $('pane-results').addEventListener('click', (e) => {
-    if (e.target.closest('[data-act="project"]')) app.projection = startProjection();
+    if (e.target.closest('[data-act="project"]')) startProjection();
   });
   $('log-filter').addEventListener('click', (e) => {
     const b = e.target.closest('[data-f]');
@@ -540,7 +581,8 @@ async function boot() {
     console.warn('Globe unavailable:', err && err.message);
     app.globe = globeFallback($('globe'));
   }
-  wire();
+  // the controls drive the simulator, so they stay inert until it exists
+  for (const el of document.querySelectorAll('.mc-left, .mc-right')) el.inert = true;
   await loadHistory();
   if (params.get('history') && ['corpus', 'off', 'corpus+local'].includes(params.get('history'))) app.history = params.get('history');
   const preset = params.get('preset');
@@ -554,6 +596,8 @@ async function boot() {
   } else {
     startGuided();
   }
+  wire();
+  for (const el of document.querySelectorAll('.mc-left, .mc-right')) el.inert = false;
   requestAnimationFrame(frame);
 }
 

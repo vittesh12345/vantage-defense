@@ -23,8 +23,10 @@ import { radiationAt, quietSpaceWeather } from '../sim/environment.js';
 import { R_EARTH } from '../sim/constants.js';
 import { LIMITS } from '../sim/hardware.js';
 import { statsOf, mergeStats, posterior, hiddenTruth } from '../sim/learning.js';
-import { toRecord, similar, actionStats, IncidentStore, SCHEMA } from '../sim/incidents.js';
-import { finalizeIncidents } from '../sim/vantage.js';
+import { toRecord, similar, actionStats, IncidentStore, SCHEMA, calibrationSample } from '../sim/incidents.js';
+import { finalizeIncidents, approve } from '../sim/vantage.js';
+import { loseInFlight, protectionStep } from '../sim/physics.js';
+import { applyAction, rollout, transferCandidates } from '../sim/decision.js';
 import { heatPath } from '../sim/maintenance.js';
 import { guidedFingerprint, GOLDEN_GUIDED } from './fingerprint.js';
 
@@ -245,6 +247,19 @@ test('every preset runs an hour without errors or limit-breaking states', () => 
   }
 });
 
+test('every mission input is accounted for: delivered, still queued, or lost', () => {
+  // Faults, trips, power cycles, spare starts and transfers move work between
+  // these three states; none of them may create or destroy it.
+  for (const key of ['quiet', 'guided', 'storm', 'weights', 'spare', 'latchup', 'power', 'runaway', 'no-way-out']) {
+    const { sim } = run(key, 3600);
+    for (const w of sim.S.wls) {
+      const gap = w.delivered + w.backlog + w.lost - w.arrived;
+      assert.ok(Math.abs(gap) <= 1e-6 * Math.max(1, w.arrived), `${key} ${w.id}: delivered ${w.delivered} + queued ${w.backlog} + lost ${w.lost} vs arrived ${w.arrived}`);
+      assert.ok(w.backlog >= -1e-9 && w.lost >= 0 && w.delivered >= 0, `${key} ${w.id}: no negative counts`);
+    }
+  }
+});
+
 test('an unplanned pile-up of failures is handled without crashing', () => {
   const sim = new Simulation(presetConfig('storm', { seed: 7 }));
   sim.runUntil(240);
@@ -278,13 +293,365 @@ test('incident records: schema, similarity, action statistics, browser store', (
   const st = actionStats(corpus);
   assert.ok(st.transfer && st.transfer.tried > 0);
 
-  const mem = new Map();
-  const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
+  const storage = new MemStorage();
   const store = new IncidentStore(storage);
   store.add(rec);
   store.add(rec);
   assert.equal(store.all().length, 1, 'deduplicated by id');
   assert.equal(new IncidentStore(storage).all().length, 1, 'persisted');
+  assert.equal(new IncidentStore(null).persistent, false, 'no storage: records last for the visit only');
+  assert.equal(new IncidentStore(null).failure, 'blocked');
+});
+
+/* A Map with the browser Storage interface, recording every write. */
+class MemStorage {
+  constructor() { this.m = new Map(); this.writes = []; }
+  get length() { return this.m.size; }
+  key(i) { return [...this.m.keys()][i] ?? null; }
+  getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }
+  setItem(k, v) { this.writes.push(k); this.m.set(k, String(v)); }
+  removeItem(k) { this.m.delete(k); }
+}
+
+test('browser store: tabs never overwrite each other, the cap holds, a refused write is reported', () => {
+  const mk = (n) => ({ schema: SCHEMA, id: `r${String(n).padStart(3, '0')}`, recordedAt: `2026-01-01T00:00:00.${String(n).padStart(3, '0')}Z` });
+  // two tabs that both loaded before either wrote: each write touches only
+  // its own record's key, so neither tab's snapshot can replace the other's
+  const storage = new MemStorage();
+  new IncidentStore(storage).add(mk(1));
+  const tabA = new IncidentStore(storage), tabB = new IncidentStore(storage);
+  storage.writes.length = 0;
+  tabA.add(mk(2));
+  tabB.add(mk(3));
+  assert.deepEqual(storage.writes, ['vantage.incident.v1:r002', 'vantage.incident.v1:r003'], 'one write per new record, no shared list rewritten');
+  assert.deepEqual(new IncidentStore(storage).all().map((r) => r.id), ['r001', 'r002', 'r003'], 'both tabs\' records survive');
+  assert.deepEqual(tabB.all().map((r) => r.id), ['r001', 'r002', 'r003'], 'a tab sees the other tab\'s records after its own write');
+
+  // the cap, with a tab whose view is out of date: records 1-400 stored,
+  // tab A adds 401 and 402 (the cap removes 1 and 2), then tab B, which
+  // loaded before that, adds 403. Nothing removed comes back.
+  const full = new MemStorage();
+  const seed = new IncidentStore(full);
+  for (let n = 1; n <= 400; n++) seed.add(mk(n));
+  const stale = new IncidentStore(full), fresh = new IncidentStore(full);
+  fresh.add(mk(401));
+  fresh.add(mk(402));
+  stale.add(mk(403));
+  const ids = new IncidentStore(full).all().map((r) => r.id);
+  assert.equal(ids.length, 400, 'capped at 400');
+  assert.equal(ids[0], 'r004', 'the oldest three were removed, and stayed removed');
+  assert.equal(ids[399], 'r403');
+
+  // storage full: the record is kept for this visit and the store says why
+  const refusing = new MemStorage();
+  refusing.setItem = () => { throw new Error('QuotaExceededError'); };
+  const q = new IncidentStore(refusing);
+  assert.equal(q.persistent, true);
+  q.add(mk(1));
+  assert.equal(q.persistent, false, 'a refused write marks the store as not persistent');
+  assert.equal(q.failure, 'full');
+  assert.deepEqual(q.all().map((r) => r.id), ['r001'], 'kept in memory for this visit');
+});
+
+test('browser store: the storage notice stays until every refused record is saved', () => {
+  const mk = (n, pad = '') => ({ schema: SCHEMA, id: `r${n}`, recordedAt: `2026-01-01T00:00:0${n}.000Z`, pad });
+  // storage that accepts writes up to a number of characters
+  const st = new MemStorage();
+  let room = 0;
+  const write = st.setItem.bind(st);
+  st.setItem = (k, v) => { if (String(v).length > room) throw new Error('QuotaExceededError'); room -= String(v).length; write(k, v); };
+  const store = new IncidentStore(st);
+  store.add(mk(1, 'x'.repeat(5000)));
+  assert.equal(store.failure, 'full');
+  // a smaller record fits; the large one still does not
+  room = 1000;
+  store.add(mk(2));
+  assert.equal(store.persistent, false, 'record 1 would still be lost on reload');
+  assert.equal(store.failure, 'full');
+  assert.deepEqual([...store.unsaved.keys()], ['r1'], 'the notice can say how many');
+  assert.deepEqual(new IncidentStore(st).all().map((r) => r.id), ['r2']);
+  assert.deepEqual(store.all().map((r) => r.id), ['r1', 'r2'], 'this visit keeps both');
+  // space frees up: the next record saves the one refused before
+  room = 1e6;
+  store.add(mk(3));
+  assert.equal(store.persistent, true);
+  assert.equal(store.failure, null);
+  assert.equal(store.unsaved.size, 0);
+  assert.deepEqual(new IncidentStore(st).all().map((r) => r.id), ['r1', 'r2', 'r3'], 'nothing recorded here was lost');
+  // clearing the history leaves nothing to lose
+  room = 0;
+  store.add(mk(4, 'x'.repeat(5000)));
+  assert.equal(store.persistent, false);
+  store.clear();
+  assert.equal(store.persistent, true);
+  assert.equal(store.failure, null);
+});
+
+test('approval: a plan made before the state changed is planned again, not executed stale', () => {
+  // two faults confirmed in the same step: two decisions wait at once
+  const sim = new Simulation(presetConfig('quiet', { approval: 'operator' }));
+  sim.runUntil(300);
+  sim.inject('runaway', 3, { util: 0.4 });
+  sim.inject('runaway', 9, { util: 0.4 });
+  let waiting = [];
+  while (sim.S.t < 1200 && waiting.length < 2) { sim.step(); waiting = sim.S.incidents.filter((i) => i.state === 'awaiting-approval'); }
+  assert.equal(waiting.length, 2, 'two decisions wait for approval');
+  const [a, b] = waiting;
+  assert.equal(a.pending.decision.at, b.pending.decision.at, 'made in the same step');
+  assert.equal(approve(sim.S, sim.ctx, a.id), true, 'the first approval executes');
+  // the same simulated second, but the first action changed the state the
+  // second plan was made on
+  const nb = b.decisions.length;
+  assert.equal(approve(sim.S, sim.ctx, b.id), 'replanned');
+  assert.equal(b.decisions.length, nb + 1, 'planned again from the live state');
+  assert.equal(b.actions.length, 0, 'nothing stale was executed');
+  assert.equal(approve(sim.S, sim.ctx, b.id), true, 'the fresh plan executes');
+
+  // a fault injected while a plan waits invalidates it the same way
+  const g = new Simulation(presetConfig('guided', { approval: 'operator' }));
+  let inc = null;
+  while (g.S.t < 2400 && !inc) { g.step(); inc = g.S.incidents.find((i) => i.state === 'awaiting-approval'); }
+  assert.ok(inc, 'the guided decision waits for approval');
+  g.inject('isl', 5);
+  assert.equal(approve(g.S, g.ctx, inc.id), 'replanned');
+  assert.equal(inc.actions.length, 0);
+
+  // a plan left waiting while the satellite got worse: planning again finds
+  // no valid action, so Vantage holds it safe and escalates; nothing waits
+  const sp = new Simulation(presetConfig('spare', { approval: 'operator' }));
+  const pending = () => sp.S.incidents.find((i) => i.state === 'awaiting-approval');
+  while (sp.S.t < 7200 && !pending()) sp.step();
+  assert.equal(approve(sp.S, sp.ctx, pending().id), true, 'the first plan (try the spare) executes');
+  while (sp.S.t < 7200 && !pending()) sp.step();
+  const late = pending();
+  sp.runUntil(sp.S.t + 600);
+  assert.equal(approve(sp.S, sp.ctx, late.id), 'escalated');
+  assert.equal(late.state, 'escalated');
+  assert.ok(late.decisions[late.decisions.length - 1].noValid, 'the new plan found no valid action');
+  assert.equal(late.actions[late.actions.length - 1].action, 'safe-mode');
+});
+
+test('records follow what was executed: an operator override sets the scope, prediction and lessons', () => {
+  const sim = new Simulation(presetConfig('guided', { approval: 'operator' }));
+  let inc = null;
+  while (sim.S.t < 2400 && !inc) { sim.step(); inc = sim.S.incidents.find((i) => i.state === 'awaiting-approval'); }
+  const opts = inc.pending.decision.options;
+  assert.notEqual(inc.pending.decision.selected.action, 'continue', 'Vantage recommends acting');
+  const idx = opts.findIndex((o) => o.action === 'continue');
+  assert.equal(approve(sim.S, sim.ctx, inc.id, idx), true, 'the operator overrides it and continues');
+  sim.runUntil(4000);
+  finalizeIncidents(sim.S, sim.ctx);
+  const rec = toRecord(inc, { source: 'test', seed: GUIDED.seed, episode: 2 });
+  assert.deepEqual(rec.decisions[0].override, { index: idx, action: 'continue' }, 'the override is recorded');
+  assert.equal(rec.actions[0].action, 'continue');
+  assert.deepEqual(rec.actions[0].wids, opts[idx].wids, 'the executed workloads are recorded');
+  assert.ok(Math.abs(rec.outcome.predicted.reliability - opts[idx].pred.reliability) < 1e-3, 'measured against the executed option\'s prediction');
+  if (rec.state !== 'resolved') assert.ok(rec.lessons.some((l) => l.startsWith('Continuing was not enough')), 'the lesson is about the action taken');
+});
+
+test('calibration: a forecast is observed over its own satellites and horizon', () => {
+  const { sim } = run('guided', 2400);
+  const inc = sim.S.incidents.find((i) => i.sat === GUIDED.focusSat);
+  const a = inc.actions[inc.actions.length - 1];
+  assert.equal(a.action, 'transfer');
+  assert.equal(a.window.t1, a.t + 1800, 'the window is the forecast horizon from execution');
+  assert.ok(a.window.sats.includes(inc.sat) && a.window.sats.includes(a.target), 'source and target are in the scope');
+  assert.ok(a.predicted.pHeld > 0 && a.predicted.pHeld <= a.predicted.pAction, 'pHeld is a probability, no higher than completing');
+  const rec = toRecord(inc, { source: 'test' });
+  const cal = rec.outcome.calibration;
+  assert.deepEqual(Object.keys(cal).sort(), ['corrupt', 'corruptWeighted', 'done', 'failed', 'observedAt', 'partial', 'tripped', 'windowEnd']);
+  assert.equal(cal.partial, null, 'observed when its horizon ended');
+  assert.ok(cal.observedAt >= cal.windowEnd);
+  assert.equal(cal.done, true);
+  assert.equal(cal.tripped, false);
+  const last = rec.actions[rec.actions.length - 1];
+  assert.deepEqual(last.calibration, cal, 'the outcome repeats the last action\'s observation');
+  assert.ok(Math.abs(last.predicted.pHeld - a.predicted.pHeld) < 1e-3, 'and the record keeps the forecast it is scored against');
+  // the observation counts corrupted results per processor in the set, as
+  // the forecast does: here they are exactly the workloads' own counts
+  const per = a.window.sats.reduce((n, i) => n + sim.S.sats[i].counters.corrupted.reduce((x, y) => x + y, 0), 0);
+  const byWl = sim.S.wls.reduce((n, w) => n + w.corrupt, 0);
+  assert.ok(per <= byWl + 1e-9, 'a processor counts only what it delivered');
+
+  // the run ends inside the window: observed as it stands and marked
+  // partial; nothing had failed, so it cannot be judged and is left out
+  const short = run('guided', a.t + 600).sim;
+  finalizeIncidents(short.S, short.ctx);
+  const sRec = toRecord(short.S.incidents.find((i) => i.sat === GUIDED.focusSat), { source: 'test' });
+  const sCal = sRec.outcome.calibration;
+  assert.equal(sCal.partial, 'run-end');
+  assert.equal(sCal.observedAt, a.t + 600);
+  assert.equal(calibrationSample(sRec.actions[sRec.actions.length - 1]), null, 'an unfinished window that has not failed is not scored');
+  // a full window is scored on exactly the forecast event
+  assert.deepEqual(calibrationSample(last), { p: last.predicted.pHeld, held: cal.done && !cal.tripped && cal.corrupt < 0.5 });
+});
+
+test('calibration: an overtaken window still counts once its event has failed', () => {
+  // the spare fails to start and Vantage acts again within the horizon
+  const { sim } = run('spare', 4400);
+  finalizeIncidents(sim.S, sim.ctx);
+  const inc = sim.S.incidents.find((i) => i.actions.some((a) => a.action === 'backup'));
+  const rec = toRecord(inc, { source: 'test' });
+  const [spare, next] = rec.actions;
+  assert.equal(spare.action, 'backup');
+  assert.equal(spare.status, 'failed');
+  assert.ok(next.t < spare.calibration.windowEnd, 'the next action came inside the spare\'s horizon');
+  assert.equal(spare.calibration.partial, 'superseded');
+  assert.equal(spare.calibration.failed, true);
+  assert.ok(spare.calibration.windowEnd <= sim.S.t, 'its horizon ended inside the run');
+  assert.deepEqual(calibrationSample(spare, sim.S.t), { p: spare.predicted.pHeld, held: false }, 'a known failure stays in the sample');
+  // the run ends inside the last window: left out, whatever happened in it
+  const lastAct = rec.actions[rec.actions.length - 1];
+  assert.equal(lastAct.calibration.partial, 'run-end');
+  assert.equal(calibrationSample(lastAct, sim.S.t), null);
+  // a window whose horizon had ended when the next action came is complete
+  const done = rec.actions.find((a, j) => j > 0 && a.calibration && a.calibration.partial === null && rec.actions[j + 1]);
+  assert.ok(done, 'a complete window followed by another action');
+  assert.ok(rec.actions[rec.actions.indexOf(done) + 1].t >= done.calibration.windowEnd);
+});
+
+test('calibration: the scored event is the one pHeld forecasts', () => {
+  const act = (cal, predicted = { pHeld: 0.9 }) => ({ predicted, calibration: { partial: null, done: true, failed: false, tripped: false, corrupt: 0, corruptWeighted: 0, ...cal } });
+  assert.deepEqual(calibrationSample(act({})), { p: 0.9, held: true });
+  // a single low-priority corrupted result weighs 0.2, but it was delivered
+  assert.deepEqual(calibrationSample(act({ corrupt: 1, corruptWeighted: 0.2 })), { p: 0.9, held: false });
+  assert.deepEqual(calibrationSample(act({ tripped: true })), { p: 0.9, held: false });
+  assert.deepEqual(calibrationSample(act({ done: false })), { p: 0.9, held: false }, 'not completed inside the horizon');
+  // overtaken by a later action: a failure counts, anything else cannot be judged
+  assert.equal(calibrationSample(act({ partial: 'superseded', done: false })), null, 'nothing had failed: cannot be judged');
+  assert.deepEqual(calibrationSample(act({ partial: 'superseded', done: false, failed: true, windowEnd: 3000 }), 3600), { p: 0.9, held: false });
+  // the run ends inside the window: never scored, failed or not, so that
+  // failures (which show early) are not kept while successes are dropped
+  assert.equal(calibrationSample(act({ partial: 'run-end', tripped: true })), null);
+  assert.equal(calibrationSample(act({ partial: 'superseded', failed: true, windowEnd: 4200 }), 3600), null, 'its horizon was past the end of the run');
+  assert.equal(calibrationSample(act({ windowEnd: 3600 }), 3600)?.held, true, 'a window that ends with the run is complete');
+  // still open, or a record made before pHeld existed
+  assert.equal(calibrationSample({ predicted: { pHeld: 0.9 }, calibration: null }), null);
+  assert.equal(calibrationSample(act({}, { reliability: 0.9 })), null);
+});
+
+test('a crash loses only an attempt in flight, never an input still waiting', () => {
+  const waiting = { alloc: 0, backlog: 3, lost: 0 };
+  assert.equal(loseInFlight(waiting), 0);
+  assert.deepEqual(waiting, { alloc: 0, backlog: 3, lost: 0 });
+  const busy = { alloc: 4.2, backlog: 3, lost: 0 };
+  assert.equal(loseInFlight(busy), 1);
+  assert.deepEqual(busy, { alloc: 4.2, backlog: 2, lost: 1, flightLost: true });
+  // a second shutdown in the same step finds nothing left in flight
+  assert.equal(loseInFlight(busy), 0);
+  assert.deepEqual(busy, { alloc: 4.2, backlog: 2, lost: 1, flightLost: true });
+});
+
+test('a thermal trip and safe mode in the same step lose one attempt, not two', () => {
+  const sim = new Simulation(presetConfig('quiet', { seed: 7 }));
+  sim.runUntil(600);
+  const S = sim.S;
+  const sat = S.sats.find((s) => s.mode === 'primary' && S.wls.some((w) => w.host === s.idx && w.state === 'run' && w.alloc > 0));
+  assert.ok(sat, 'a processor with an attempt in flight');
+  const busy = S.wls.filter((w) => w.host === sat.idx && w.state === 'run' && w.alloc > 0);
+  // two more inputs have arrived and wait in each queue
+  for (const w of busy) { w.arrived += 2; w.backlog += 2; }
+  const before = busy.map((w) => ({ lost: w.lost, backlog: w.backlog }));
+  sat.Tj = LIMITS.tTrip; // the processor overheats in this step
+  protectionStep(sim.ctx, sat, sat.P, S.wls);
+  assert.equal(sat.mode, 'tripped');
+  applyAction(S, sim.ctx, sat, { action: 'safe-mode' }); // and is put in safe mode in the same step
+  busy.forEach((w, j) => {
+    const l = Math.min(1, before[j].backlog);
+    assert.ok(Math.abs(w.lost - before[j].lost - l) < 1e-12, `${w.id} lost one attempt`);
+    assert.ok(Math.abs(before[j].backlog - w.backlog - l) < 1e-12, `${w.id} keeps the rest of its queue`);
+  });
+  // the next step starts a fresh attempt that can be lost again
+  sim.step();
+  assert.ok(busy.every((w) => !w.flightLost), 'the marker is per step');
+});
+
+test('operator decisions and setting changes are logged with their time', () => {
+  // approve an option by its action, or the recommendation
+  const pick = (action) => {
+    const sim = new Simulation(presetConfig('guided', { approval: 'operator' }));
+    let inc = null;
+    while (sim.S.t < 2400 && !inc) { sim.step(); inc = sim.S.incidents.find((i) => i.state === 'awaiting-approval'); }
+    const { options, selected } = inc.pending.decision;
+    const idx = action ? options.findIndex((o) => o.action === action) : options.indexOf(selected);
+    assert.equal(approve(sim.S, sim.ctx, inc.id, idx), true);
+    return { sim, inc, idx, action: options[idx].action };
+  };
+  const a = pick('continue');
+  assert.deepEqual(a.sim.S.userLog[a.sim.S.userLog.length - 1], { kind: 'approve', t: a.sim.S.t, incident: a.inc.id, index: a.idx, action: 'continue' });
+  // the same seed and settings, a different choice: a different log, so
+  // Mission Control records the two runs' incidents under different ids
+  const b = pick(null);
+  assert.notEqual(b.action, 'continue', 'Vantage recommends acting');
+  assert.notDeepEqual(a.sim.S.userLog, b.sim.S.userLog);
+  const t = a.sim.S.t;
+  a.sim.setPriorities('mission');
+  a.sim.setApproval('auto');
+  a.sim.setLearned(null, 'off');
+  assert.deepEqual(a.sim.S.userLog.slice(-3), [
+    { t, kind: 'priorities', value: 'mission' },
+    { t, kind: 'approval', value: 'auto' },
+    { t, kind: 'history', value: 'off' },
+  ]);
+});
+
+test('routes avoid a failed crosslink terminal before the link graph is rebuilt', () => {
+  const sim = new Simulation(presetConfig('quiet', { seed: 7 }));
+  sim.runUntil(600);
+  const S = sim.S, sat = S.sats[1];
+  const lead = S.wls.find((w) => w.host === 1 && w.state === 'run');
+  const before = transferCandidates(S, sat, lead, true);
+  const relayed = before.ok.find((r) => r.route.path.length >= 3);
+  assert.ok(relayed, 'a route through a relay');
+  const relay = relayed.route.path[1];
+  sim.inject('isl', relay);
+  assert.ok(S.links.adj[relay].length > 0, 'the graph still lists the relay\'s links until the next rebuild');
+  const after = transferCandidates(S, sat, lead, true);
+  assert.ok(after.ok.length > 0, 'other routes remain');
+  for (const r of after.all) if (r.route) assert.ok(!r.route.path.includes(relay), `no route through ${relay}`);
+});
+
+test('a forecast keeps a moving workload on its sender until its transfer completes', () => {
+  const setup = () => {
+    const sim = new Simulation(presetConfig('guided'));
+    let tr = null;
+    while (sim.S.t < 2400 && !tr) { sim.step(); tr = sim.S.transfers.find((x) => x.state === 'active'); }
+    return { sim, tr, w: sim.S.wls.find((x) => x.id === tr.wid) };
+  };
+  // the same forecast with the transfer under way, as if the workload were
+  // staying where it is, and as if it had already arrived
+  const variants = ({ tr, w }, f) => {
+    const out = { pending: f() };
+    const state = tr.state, host = w.host;
+    tr.state = 'done'; out.staying = f();
+    w.host = tr.to; out.arrived = f();
+    w.host = host; tr.state = state;
+    return out;
+  };
+  const x = setup();
+  x.sim.step(); x.sim.step(); // a little way into the transfer
+  const S = x.sim.S;
+  const snd = variants(x, () => rollout(S, x.tr.from, { action: 'continue' }));
+  assert.ok(snd.arrived.tasks.arrived < snd.pending.tasks.arrived && snd.pending.tasks.arrived < snd.staying.tasks.arrived,
+    'the sender serves the workload until it is expected to arrive, not for the whole window and not for none of it');
+  // its destination reserves capacity for it until then
+  const dst = variants(x, () => rollout(S, x.tr.to, { action: 'continue' }, { horizon: 60 }));
+  assert.ok(dst.pending.loadMax > dst.staying.loadMax + 0.1, 'capacity is reserved for the workload on its way');
+
+  // a transfer stalled on a failed relay terminal is not counted on: the
+  // sender keeps the workload and its heat, and the reservation lapses when
+  // the transfer would be aborted
+  const y = setup();
+  y.sim.inject('isl', y.tr.path[1]);
+  y.sim.step();
+  assert.equal(y.tr.state, 'stalled');
+  const Sy = y.sim.S;
+  const st = variants(y, () => rollout(Sy, y.tr.from, { action: 'continue' }));
+  assert.equal(st.pending.tasks.arrived, st.staying.tasks.arrived, 'the workload stays on the sender all window');
+  assert.ok(st.pending.peakTj >= st.staying.peakTj, 'with its heat');
+  assert.ok(st.pending.peakTj > st.arrived.peakTj + 1, 'which moving it at once would have hidden');
+  const sd = variants(y, () => rollout(Sy, y.tr.to, { action: 'continue' }));
+  assert.equal(sd.pending.loadMax, sd.staying.loadMax, 'nothing is still reserved once the transfer would be aborted');
 });
 
 test('learning: sufficient statistics add up, and the posterior recovers the hidden truth', () => {

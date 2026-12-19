@@ -268,15 +268,17 @@ function learning(exp, post) {
   const cls = (a, b, dir) => (!dir || typeof a !== 'number' || Math.abs(a - b) < 1e-9 ? '' : (dir === 'high' ? a > b : a < b) ? 'better' : 'worse');
   $('arms').innerHTML = `<thead><tr><th>Measured over ${exp.episodes.length} episodes</th><th>With incident history</th><th>Datasheets only</th></tr></thead><tbody>
     ${rows.map(([k, a, b, dir, f]) => `<tr><td>${esc(k)}</td><td class="${cls(a, b, dir)}">${f(a)}</td><td>${f(b)}</td></tr>`).join('')}</tbody>`;
-  const q = exp.quarters.map((x) => `episodes ${x.from} to ${x.to}: ${num(x.history.corruptCrit, 1)} vs ${num(x.datasheet.corruptCrit, 1)}`).join('; ');
+  const q = exp.quarters.map((x) => `episodes ${x.from} to ${x.to}: ${num(x.history.corruptAll, 1)} vs ${num(x.datasheet.corruptAll, 1)}`).join('; ');
   const ccDrop = 1 - H.corruptCrit / D.corruptCrit;
+  const caDrop = 1 - H.corruptAll / D.corruptAll;
+  const fewer = (x) => `${pct(Math.abs(x), 0)} ${x >= 0 ? 'fewer' : 'more'}`;
   const eUp = H.energyWh / D.energyWh - 1;
   const lostEp = exp.episodes.map((ep) => ({ i: ep.i, d: ep.history.lost - ep.datasheet.lost })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
   const dLost = H.lost - D.lost;
   const lostTxt = lostEp && Math.abs(dLost) > 0.5
     ? ` Mission inputs lost: ${num(Math.abs(dLost), 1)} ${dLost < 0 ? 'fewer' : 'more'} with history over all episodes; the largest difference in a single episode is ${num(Math.abs(lostEp.d), 1)} (episode ${lostEp.i}).`
     : '';
-  $('arms-note').textContent = `What the record buys: ${pct(ccDrop, 0)} fewer corrupted critical results reach users, because the history says Vendor A upsets more often than its datasheet and verification is raised sooner. What it costs: ${pct(eUp, 1)} more energy, spent on that verification.${lostTxt} Resolution rate and prediction errors move within noise at this sample size. Corrupted critical results by episode range, history vs datasheets: ${q}. The two arms replay the same seeds and faults. Simulated episodes; not a claim about any real fleet.`;
+  $('arms-note').textContent = `What the record buys: ${fewer(caDrop)} corrupted results reach users across all workloads, and ${fewer(ccDrop)} on critical workloads alone, because the history says Vendor A upsets more often than its datasheet, so the radiation guard raises verification at lower radiation levels. What it costs: ${pct(Math.abs(eUp), 1)} ${eUp >= 0 ? 'more' : 'less'} energy, spent on that verification.${lostTxt} Resolution rate and prediction errors move within noise at this sample size. Corrupted results by episode range, all workloads, history vs datasheets: ${q}. The two arms replay the same seeds and faults. Simulated episodes; not a claim about any real fleet.`;
 }
 
 /* ------------------------------------------------------------------ */

@@ -63,7 +63,7 @@
       <label class="field"><span>Failure</span><select id="inj-type"></select></label>
       <label class="field"><span>Satellite</span><select id="inj-sat"></select></label>
       <p class="mc-note" id="inj-desc"></p>
-      <button type="button" class="btn btn-primary btn-block" id="inj-go" style="margin-top:10px">Inject failure</button>
+      <button type="button" class="btn btn-primary btn-block mt-12" id="inj-go">Inject failure</button>
       <div class="mc-flash" id="inj-flash" role="status"></div>
     </section>
 
@@ -71,7 +71,7 @@
       <h2>Scenario</h2>
       <label class="field"><span>Starting conditions</span><select id="sc-preset"></select></label>
       <p class="mc-note" id="sc-desc"></p>
-      <div class="row2" style="margin-top:8px">
+      <div class="row2 mt-8">
         <label class="field"><span>Seed</span><input type="number" id="sc-seed" min="1" max="2147483647" step="1" /></label>
         <label class="field"><span>Priorities</span><select id="sc-prio"></select></label>
       </div>
@@ -79,8 +79,8 @@
         <label class="field"><span>Decisions</span><select id="sc-approval"><option value="auto">Autonomous</option><option value="operator">Operator approves</option></select></label>
         <label class="field"><span>Incident history</span><select id="sc-history"><option value="corpus">Simulated corpus</option><option value="corpus+local">Corpus + this browser</option><option value="off">Off: datasheets only</option></select></label>
       </div>
-      <button type="button" class="btn btn-block" id="sc-load" style="margin-top:4px">Load scenario</button>
-      <button type="button" class="btn btn-block" id="sc-guided" style="margin-top:8px">Replay the guided failure</button>
+      <button type="button" class="btn btn-block mt-4" id="sc-load">Load scenario</button>
+      <button type="button" class="btn btn-block mt-8" id="sc-guided">Replay the guided failure</button>
       <p class="mc-note" id="sc-note"></p>
     </section>
 
@@ -114,8 +114,8 @@
       <span><i style="background:var(--status-watch)"></i>Watch</span>
       <span><i style="background:var(--status-threat)"></i>Fault</span>
       <span><i style="background:var(--fg-faint)"></i>Processor off</span>
-      <span><i style="background:#b48cff"></i>Particle flux</span>
-      <span><i style="background:#f4f4f2"></i>Workload transfer</span>
+      <span><i style="background:var(--mc-flux)"></i>Particle flux</span>
+      <span><i style="background:var(--fg)"></i>Workload transfer</span>
     </div>
     <div class="mc-layers" role="group" aria-label="Layers">
       <button type="button" id="ly-rad" aria-pressed="true">Radiation</button>

@@ -22,7 +22,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Simulation } from '../sim/engine.js';
 import { finalizeIncidents, exposureSummary } from '../sim/vantage.js';
-import { toRecord } from '../sim/incidents.js';
+import { toRecord, calibrationSample } from '../sim/incidents.js';
 import { emptyStats, addRecord, posterior, hiddenTruth } from '../sim/learning.js';
 import { mulberry32 } from '../sim/rng.js';
 import { SLOT_VENDOR, PLANES, PER_PLANE, updateGeometry } from '../sim/state.js';
@@ -103,17 +103,30 @@ function drawEpisode() {
 function armSummary(sim, records) {
   const S = sim.S;
   const m = sim.metrics();
-  let brier = 0, nb = 0, xferErr = 0, nx = 0, peakErr = 0, np = 0, failedActions = 0, backupTried = 0, backupFailed = 0;
+  let brier = 0, nb = 0, pSum = 0, heldN = 0, xferErr = 0, nx = 0, peakErr = 0, np = 0, failedActions = 0, backupTried = 0, backupFailed = 0;
   for (const r of records) {
-    const last = r.decisions[r.decisions.length - 1];
-    if (r.outcome && r.outcome.predicted && r.outcome.predicted.reliability != null && (r.state === 'resolved' || r.state === 'failed')) {
-      const miss = r.outcome.predicted.reliability - (r.state === 'resolved' ? 1 : 0);
+    // Calibration. Every executed action's forecast gives pHeld, the
+    // probability that the action holds over the forecast's satellites and
+    // horizon: it completes, no processor in that set trips, and none of
+    // them delivers a corrupted result. The engine observes exactly that
+    // event when the horizon ends, so score pHeld against it, for every
+    // action an incident executed, not only the last. Which windows can be
+    // judged, and what counts as held, is calibrationSample in
+    // sim/incidents.js: a window the episode ends inside is left out, so
+    // forecasts on the 98-minute power horizon are never scored here.
+    for (const a of r.actions) {
+      const smp = calibrationSample(a, S.t);
+      if (!smp) continue;
+      const miss = smp.p - (smp.held ? 1 : 0);
       brier += miss * miss; nb += 1;
+      pSum += smp.p; heldN += smp.held ? 1 : 0;
     }
     if (r.outcome && r.outcome.error && r.outcome.error.peakTj != null) { peakErr += Math.abs(r.outcome.error.peakTj); np += 1; }
     for (const a of r.actions) {
       if (a.status === 'failed') failedActions += 1;
-      if (a.action === 'backup') { backupTried += 1; if (a.status === 'failed') backupFailed += 1; }
+      // an interrupted start (the bus shed the payload mid-sequence) is not a
+      // failure of the spare
+      if (a.action === 'backup') { backupTried += 1; if (a.status === 'failed' && !a.interrupted) backupFailed += 1; }
     }
     for (const d of r.decisions) {
       const sel = d.options[d.selectedIndex];
@@ -130,13 +143,13 @@ function armSummary(sim, records) {
     escalated: records.filter((r) => r.state === 'escalated').length,
     unresolved: records.filter((r) => r.state === 'unresolved').length,
     failedActions, backupTried, backupFailed,
-    corruptCrit: Math.round((m.crit[3].corrupt + m.crit[2].corrupt) * 100) / 100,
+    corruptCrit: Math.round(m.crit[3].corrupt * 100) / 100, // critical workloads only, as Mission Control counts them
     corruptAll: Math.round(m.tasks.corrupt * 100) / 100,
     correct: Math.round(m.tasks.correct),
     lost: Math.round(m.tasks.lost * 10) / 10,
     trips: m.trips,
     energyWh: Math.round(m.energy.totalWh),
-    brierSum: brier, brierN: nb,
+    brierSum: brier, brierN: nb, pHeldSum: pSum, heldN,
     xferErrSum: xferErr, xferN: nx,
     peakErrSum: peakErr, peakN: np,
   };
@@ -190,11 +203,15 @@ for (let i = 1; i <= N; i++) {
 /* Paired comparison by quarter of the experiment. */
 function agg(list, arm) {
   const s = { episodes: list.length, incidents: 0, resolved: 0, failed: 0, escalated: 0, failedActions: 0, backupTried: 0, backupFailed: 0,
-    corruptCrit: 0, corruptAll: 0, lost: 0, trips: 0, energyWh: 0, correct: 0, brierSum: 0, brierN: 0, xferErrSum: 0, xferN: 0, peakErrSum: 0, peakN: 0 };
+    corruptCrit: 0, corruptAll: 0, lost: 0, trips: 0, energyWh: 0, correct: 0, brierSum: 0, brierN: 0, pHeldSum: 0, heldN: 0, xferErrSum: 0, xferN: 0, peakErrSum: 0, peakN: 0 };
   for (const e of list) for (const k of Object.keys(s)) if (k !== 'episodes') s[k] += e[arm][k] || 0;
   return {
     ...s,
     brier: s.brierN ? s.brierSum / s.brierN : null,
+    // calibration in the large: the mean forecast pHeld and how often the
+    // event held, over the same scored windows
+    pHeldMean: s.brierN ? s.pHeldSum / s.brierN : null,
+    heldRate: s.brierN ? s.heldN / s.brierN : null,
     xferErrMin: s.xferN ? s.xferErrSum / s.xferN : null,
     peakErrC: s.peakN ? s.peakErrSum / s.peakN : null,
     resolvedRate: s.incidents ? s.resolved / s.incidents : null,

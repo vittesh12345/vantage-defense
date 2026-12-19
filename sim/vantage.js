@@ -15,7 +15,7 @@
 
 import { initEstimates, maintenanceStep, heatPath, doublingText } from './maintenance.js';
 import { guardStep } from './guard.js';
-import { decide, applyAction, exitSafe, HORIZON, POWER_HORIZON } from './decision.js';
+import { decide, applyAction, exitSafe, HORIZON, POWER_HORIZON, CRIT_W } from './decision.js';
 import { beliefParams } from './belief.js';
 import { COMPUTING } from './physics.js';
 import { LIMITS, PROFILES } from './hardware.js';
@@ -50,7 +50,65 @@ export function vantageStep(S, ctx) {
     guardStep(S, ctx, sat);
   }
   manageIncidents(S, ctx, detections);
+  closeWindows(S);
   updateStatus(S);
+}
+
+/* Calibration windows. The forecast behind an action covers a set of
+   satellites for its look-ahead horizon, and gives pHeld, the chance that
+   the action holds over that scope: it completes, no processor in the set
+   trips, and no processor in the set delivers a corrupted result. Record
+   the set's counters when the action is executed, and observe them when the
+   horizon ends: the same satellites, the same window. Corrupted results are
+   counted per processor, as the forecast counts them, so a workload that
+   arrives in the set or leaves it during the window counts while it is
+   there, in both.
+
+   A window can also end early: a later action for the same incident
+   overtakes it, or the run ends inside it. It is observed then, as it
+   stands, and marked partial. Which windows can be scored is decided where
+   they are scored (calibrationSample in incidents.js). */
+function openWindow(S, pred) {
+  const sc = pred && pred.scope;
+  if (!sc || pred.pHeld == null) return null;
+  return {
+    t1: S.t + sc.horizon,
+    sats: sc.sats.slice(),
+    corrupted0: sc.sats.map((i) => S.sats[i].counters.corrupted.slice()),
+    trips0: sc.sats.map((i) => S.sats[i].counters.trips),
+    obs: null,
+  };
+}
+
+/* What happened in an action's window so far. partial: null when the
+   horizon has ended, else why the window ended early. corrupt counts the
+   corrupted results the set delivered; corruptW weighs them by criticality,
+   as the decision utility does. */
+function observeWindow(S, a, partial = null) {
+  const win = a.window;
+  let corrupt = 0, corruptW = 0, trips = 0;
+  win.sats.forEach((i, j) => {
+    const c = S.sats[i].counters;
+    trips += c.trips - win.trips0[j];
+    for (const crit of [1, 2, 3]) {
+      const d = c.corrupted[crit] - win.corrupted0[j][crit];
+      corrupt += d;
+      corruptW += CRIT_W[crit] * d;
+    }
+  });
+  win.obs = { t: S.t, partial, done: a.status === 'done', failed: a.status === 'failed', tripped: trips > 0, corrupt, corruptW };
+}
+
+/* Close every window whose horizon has ended. Only an incident's latest
+   action can still have an open window: a new action closes the one before
+   it (see execute). */
+function closeWindows(S) {
+  for (const inc of S.incidents) {
+    const a = inc.actions[inc.actions.length - 1];
+    const win = a && a.window;
+    if (!win || win.obs || S.t < win.t1) continue;
+    observeWindow(S, a);
+  }
 }
 
 /* What the onboard scheduler expects the processor to be doing. */
@@ -307,7 +365,7 @@ function confirm(S, ctx, inc) {
 function compactPred(p) {
   if (!p) return null;
   return {
-    reliability: p.reliability, pAction: p.pAction, pTrip: p.pTrip, thru: p.thru, missionImpact: p.missionImpact,
+    reliability: p.reliability, pHeld: p.pHeld, pAction: p.pAction, pTrip: p.pTrip, thru: p.thru, missionImpact: p.missionImpact,
     energyWh: p.energyWh, recoverySec: p.recoverySec, damage: p.damage, peakTj: p.peakTj, minSoc: p.minSoc,
     overWarnSec: p.overWarnSec, tripAt: p.tripAt, lost3Frac: p.lost3Frac, undet3: p.undet3, undetW: p.undetW,
     maxTargetUtil: p.maxTargetUtil, transfer: p.transfer, tasks: p.tasks, margin: p.margin, loadMax: p.loadMax, otherThru23: p.otherThru23,
@@ -347,11 +405,12 @@ function runDecision(S, ctx, inc, reason) {
   };
   inc.decisions.push(rec);
   if (inc.decidedAt == null) inc.decidedAt = S.t;
-  inc.focusWids = dec.selected ? (dec.selected.wids || []) : [];
+  // the outcome is measured on the workloads of the option that is executed
+  // (execute() sets them), never on a recommendation still awaiting approval
   ctx.emit('decision', sat, { incidentId: inc.id, action: dec.selected.action, target: dec.selected.target ?? null, noValid: dec.noValid, n: inc.decisions.length, reason });
   if (S.approval === 'operator' && !dec.noValid) {
     inc.state = 'awaiting-approval';
-    inc.pending = { decision: dec, rec };
+    inc.pending = { decision: dec, rec, rev: S.rev || 0 };
     return;
   }
   execute(S, ctx, inc, dec.selected, rec);
@@ -365,6 +424,21 @@ export function approve(S, ctx, incId, optionIndex = null) {
   const idx = optionIndex ?? decision.options.indexOf(decision.selected);
   const opt = decision.options[idx];
   if (!opt || opt.unavailable) return false;
+  // an operator's decision is a user action, logged with its time like an
+  // injected fault: runs that differ only in what was approved are
+  // different runs, and their incidents are recorded separately
+  (S.userLog || (S.userLog = [])).push({ kind: 'approve', t: S.t, incident: inc.id, index: idx, action: opt.action });
+  if (S.t !== decision.at || (S.rev || 0) !== inc.pending.rev) {
+    // the state changed after this plan was made: the simulation moved on,
+    // a fault was injected, or another approved action reserved capacity or
+    // a route in the same step. Its route, workloads and deadlines may be
+    // stale, so plan again from the live state. The new plan waits for a
+    // fresh approval, unless no valid action is left (safe mode, escalated).
+    inc.pending = null;
+    runDecision(S, ctx, inc, 'Re-planned before approval: the situation changed after the decision');
+    if (inc.state === 'awaiting-approval') return 'replanned';
+    return inc.state === 'escalated' ? 'escalated' : true;
+  }
   rec.override = idx !== decision.options.indexOf(decision.selected) ? { index: idx, action: opt.action } : null;
   inc.pending = null;
   execute(S, ctx, inc, opt, rec);
@@ -373,17 +447,32 @@ export function approve(S, ctx, incId, optionIndex = null) {
 
 function execute(S, ctx, inc, opt, rec) {
   const sat = S.sats[inc.sat];
+  // every executed action changes the state other pending plans were made on
+  S.rev = (S.rev || 0) + 1;
+  // this action overtakes the incident's previous one: observe that one's
+  // window as it stands, before anything changes
+  const prev = inc.actions[inc.actions.length - 1];
+  if (prev && prev.window && !prev.window.obs) observeWindow(S, prev, S.t >= prev.window.t1 ? null : 'superseded');
   if (sat.mode === 'off' && sat.offReason === 'safe' && opt.action !== 'safe-mode') exitSafe(S, ctx, sat);
   if (opt.action === 'safe-mode' && sat.mode === 'off' && sat.offReason === 'safe') {
     // already safe: nothing new to execute
   } else {
     applyAction(S, ctx, sat, { ...opt, incidentId: inc.id });
   }
+  // the executed option (an operator may override the recommendation) is the
+  // one whose workloads and prediction the outcome is measured against; the
+  // recommendation stays in the decision record for audit
+  inc.focusWids = opt.wids || [];
   const act = {
     t: S.t, action: opt.action, label: opt.label, target: opt.target ?? null, wid: opt.wid ?? null,
+    wids: (opt.wids || []).slice(),
     predicted: compactPred(opt.pred), status: 'executing', doneAt: null, failReason: null,
+    window: openWindow(S, opt.pred),
   };
-  if (opt.action === 'transfer') act.tid = S.transfers[S.transfers.length - 1].id;
+  if (opt.action === 'transfer') {
+    const tr = S.transfers.filter((x) => x.incidentId === inc.id && x.wid === opt.wid && x.start === S.t).pop();
+    act.tid = tr ? tr.id : null;
+  }
   // temporary measures only count as a resolution once they have ended
   if (opt.action === 'reduce') act.holdUntil = sat.capUntil;
   else if (opt.action === 'repeat') act.holdUntil = Math.max(...S.wls.filter((w) => w.host === sat.idx && w.lockUntil != null).map((w) => w.lockUntil), S.t);
@@ -407,13 +496,27 @@ function actionProgress(S, sat, act) {
       if (tr.state === 'aborted') { act.failReason = 'Transfer aborted: the crosslink route was lost'; return 'failed'; }
       return 'executing';
     }
-    case 'backup':
-      if (sat.mode === 'backup') return 'done';
+    case 'backup': {
       if (sat.mode === 'backup-start') return 'executing';
-      act.failReason = 'Spare processor failed to start';
-      sat.est.backupKnownDead = true;
-      (sat.est.backupLog || (sat.est.backupLog = [])).push({ t: S.t, ok: false });
+      // the spare reports how its start sequence ended (telemetry); that
+      // report, not the mode now, is the evidence about the spare
+      const res = sat.backupStart && sat.backupStart.t >= act.t ? sat.backupStart : null;
+      // started: the processor runs on the spare, even if the bus has shed
+      // the payload or the watchdog is rebooting it since
+      if (sat.mode === 'backup' || (res && res.ok)) return 'done';
+      if (res) {
+        act.failReason = 'Spare processor failed to start';
+        sat.est.backupKnownDead = true;
+        (sat.est.backupLog || (sat.est.backupLog = [])).push({ t: S.t, ok: false });
+      } else {
+        // the start never finished (the bus shed the payload during the start
+        // sequence, for one): says nothing about the spare, so it is neither
+        // ruled out nor learned from
+        act.failReason = 'Spare start interrupted before it finished';
+        act.interrupted = true;
+      }
       return 'failed';
+    }
     case 'power-cycle':
       return sat.mode === 'power-cycle' ? 'executing' : 'done';
     case 'reload-weights': {
@@ -527,8 +630,10 @@ function monitor(S, ctx, inc) {
 /* Measured outcome against the prediction that justified the action. */
 function measureOutcome(S, inc, state) {
   const sat = S.sats[inc.sat];
-  const dec = inc.decisions[inc.decisions.length - 1];
-  const pred = dec && dec.selected ? dec.selected.pred : null;
+  // measured against the prediction of the action that was executed: a
+  // recommendation that was never approved predicted nothing that happened
+  const lastAct = inc.actions[inc.actions.length - 1];
+  const pred = lastAct && lastAct.predicted ? lastAct.predicted : null;
   const focus = new Set(inc.focusWids || []);
   let lost = 0, corrupt = 0, arrived = 0, delivered = 0, caught = 0;
   for (const w of S.wls) {
@@ -582,7 +687,9 @@ function collectEvidence(S, inc) {
   const exp = e.sdcExp - e.mark.exp;
   const reboots = e.reboots.slice(e.mark.reboots);
   e.mark = { obs: sat.counters.sdcCaught, exp: e.sdcExp, reboots: e.reboots.length };
-  const backup = inc.actions.filter((a) => a.action === 'backup' && (a.status === 'done' || a.status === 'failed')).map((a) => a.status === 'done');
+  // spare starts that finished, either way (an interrupted start is not
+  // evidence about the spare)
+  const backup = inc.actions.filter((a) => a.action === 'backup' && !a.interrupted && (a.status === 'done' || a.status === 'failed')).map((a) => a.status === 'done');
   let drops = 0, expDrops = 0, xfers = 0;
   for (const tr of S.transfers) {
     if (tr.incidentId !== inc.id) continue;
@@ -634,6 +741,11 @@ function updateStatus(S) {
 
 /* End of a run: close whatever is still open so its evidence is kept. */
 export function finalizeIncidents(S, ctx) {
+  // the run ends inside these windows: observe them as they stand
+  for (const inc of S.incidents) {
+    const a = inc.actions[inc.actions.length - 1];
+    if (a && a.window && !a.window.obs) observeWindow(S, a, S.t >= a.window.t1 ? null : 'run-end');
+  }
   for (const inc of S.incidents) {
     if (!isOpen(inc)) continue;
     if (inc.state === 'confirming') { inc.state = 'dismissed'; inc.closedAt = S.t; inc.outcome = { success: true, note: 'Run ended before confirmation.' }; continue; }

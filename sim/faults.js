@@ -82,6 +82,8 @@ export function applyFault(S, f, emit) {
   if (!def) throw new Error(`unknown fault ${f.type}`);
   const params = { ...def.params, ...(f.params || {}) };
   const rec = { id: S.faultLog.length + 1, type: f.type, sat: f.sat ?? null, t: S.t, params };
+  // the state changed under any plan still waiting for approval
+  S.rev = (S.rev || 0) + 1;
   const sat = f.sat != null ? S.sats[f.sat] : null;
   switch (f.type) {
     case 'spe':
@@ -93,6 +95,8 @@ export function applyFault(S, f, emit) {
       break;
     case 'latchup':
       if (sat.P.selSusceptible === false) { rec.noEffect = 'hardware is latch-up immune'; break; }
+      // an unpowered processor cannot latch up
+      if (sat.mode === 'off' || sat.mode === 'tripped' || sat.mode === 'power-cycle') { rec.noEffect = 'processor rail is unpowered'; break; }
       sat.latchW = params.watts;
       break;
     case 'array':

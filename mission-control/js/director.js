@@ -53,12 +53,12 @@ export class Director {
     this.probeMs = performance.now() - t0;
     this.focus = focus;
     this.act = 0;
+    this.pending = null; // nothing queued from a previous run
     this.wall = 0;
     this.actWall = 0;
     this.active = true;
     this.notes = { flagged: null, caught: 0, escaped: 0, drops: 0, verif: null, decisionAt: null, transferDone: null, closed: null, closeState: null };
     this.u0 = null; this.p0 = null;
-    this.projection = null;
     this.app.select(focus);
     this.app.showTab('sat');
     this.app.globe.follow(focus, 21);
@@ -108,7 +108,8 @@ export class Director {
       app.setHold(true);
       app.limitT = app.cmp.v.S.t;
       app.showTab('results');
-      this.projection = app.startProjection();
+      // the app owns the job (and drops any comparison already running)
+      app.startProjection();
     }
     this.render();
   }
@@ -156,10 +157,6 @@ export class Director {
       return;
     }
     if (this.act === 3 && this.actWall >= ACT_WALL) this.enter(4);
-    if (this.act === 5 && this.projection) {
-      const done = this.projection.step();
-      if (done) this.projection = null;
-    }
     this.render();
   }
 

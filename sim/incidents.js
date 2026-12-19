@@ -15,7 +15,8 @@ import { satName } from './state.js';
 import { log10 } from './dmath.js';
 
 export const SCHEMA = 'vantage.incident/1';
-const STORE_KEY = 'vantage.incidents.v1';
+// one key per record (see IncidentStore)
+const STORE_PREFIX = 'vantage.incident.v1:';
 const STORE_CAP = 400;
 
 const r1 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 10) / 10);
@@ -35,10 +36,11 @@ export function lessons(inc) {
   const out = [];
   const o = inc.outcome || {};
   const ev = inc.evidence || {};
-  const last = inc.decisions[inc.decisions.length - 1];
-  const sel = last && last.selected;
+  // what was executed (an operator may have overridden the recommendation,
+  // and a later recommendation may never have been approved)
+  const lastAct = inc.actions[inc.actions.length - 1];
   for (const a of inc.actions) {
-    if (a.status === 'failed' && a.action === 'backup') {
+    if (a.status === 'failed' && a.action === 'backup' && !a.interrupted) {
       const ds = PROFILES[inc.vendor].datasheet.backup;
       out.push(`Spare processor failed to start. The datasheet gives ${Math.round((ds ? ds.pStart : 0) * 100)}% start reliability; this failure is recorded against Vendor ${inc.vendor} spares and lowers the estimate future decisions use.`);
     }
@@ -58,7 +60,7 @@ export function lessons(inc) {
     if (m > 1.15) out.push(`Watchdog reboots took ${m.toFixed(1)}x the datasheet time. Raises predicted downtime per functional interrupt.`);
   }
   if (o.error && o.error.peakTj != null && Math.abs(o.error.peakTj) > 2) out.push(`Peak junction ${r1(o.peakTj)} °C against ${r1(o.predicted && o.predicted.peakTj)} °C predicted.`);
-  if (sel && sel.action === 'continue' && inc.state !== 'resolved') out.push('Continuing was not enough. A similar incident should weigh active options higher.');
+  if (lastAct && lastAct.action === 'continue' && inc.state !== 'resolved') out.push('Continuing was not enough. A similar incident should weigh active options higher.');
   if (inc.state === 'escalated') out.push('No valid action existed. The record documents why each option was rejected, for the operator and for fleet planning (spares, crosslinks, thermal margin).');
   if (!out.length) out.push('Outcome matched the prediction. The record adds supporting evidence for the current models.');
   return out;
@@ -101,9 +103,17 @@ export function toRecord(inc, meta = {}) {
     components: inc.components,
     decisions: inc.decisions.map((d) => ({
       at: d.at, reason: d.reason, kind: d.kind, noValid: d.noValid, priorities: d.priorities,
-      learnedApplied: d.learnedApplied, rationale: d.rationale, selectedIndex: d.selectedIndex, options: opts(d),
+      learnedApplied: d.learnedApplied, rationale: d.rationale, selectedIndex: d.selectedIndex,
+      // the operator executed another option than the recommendation
+      override: d.override || null,
+      options: opts(d),
     })),
-    actions: inc.actions.map((a) => ({ t: a.t, action: a.action, label: a.label, target: a.target != null ? satName(a.target) : null, status: a.status, doneAt: a.doneAt, failReason: a.failReason })),
+    actions: inc.actions.map((a) => ({
+      t: a.t, action: a.action, label: a.label, target: a.target != null ? satName(a.target) : null, wids: a.wids || [], status: a.status, doneAt: a.doneAt, failReason: a.failReason, ...(a.interrupted ? { interrupted: true } : {}),
+      // the forecast this action was executed on, and what its window showed
+      predicted: a.predicted ? { pHeld: r3(a.predicted.pHeld), reliability: r3(a.predicted.reliability) } : null,
+      calibration: actionCalibration(a),
+    })),
     outcome: inc.outcome ? {
       success: inc.outcome.success, recoverySec: inc.outcome.recoverySec, peakTj: r1(inc.outcome.peakTj), tripped: inc.outcome.tripped,
       focusLost: r1(inc.outcome.focus && inc.outcome.focus.lost), focusCorrupt: r1(inc.outcome.focus && inc.outcome.focus.corrupt),
@@ -111,6 +121,7 @@ export function toRecord(inc, meta = {}) {
         reliability: r3(inc.outcome.predicted.reliability), recoverySec: inc.outcome.predicted.recoverySec, peakTj: r1(inc.outcome.predicted.peakTj),
       } : null,
       error: inc.outcome.error ? { recoverySec: inc.outcome.error.recoverySec, peakTj: r1(inc.outcome.error.peakTj) } : null,
+      calibration: calibration(inc),
       note: inc.outcome.note || null,
     } : null,
     evidence: inc.evidence,
@@ -118,6 +129,53 @@ export function toRecord(inc, meta = {}) {
     reevaluations: inc.reevaluations || 0,
     lessons: lessons(inc),
   };
+}
+
+/* An action's forecast, observed over its own satellites and horizon (see
+   the calibration windows in vantage.js); null while that window is still
+   open. partial says why a window ended before its horizon:
+   'superseded' (a later action for the incident overtook it) or 'run-end'.
+   corrupt counts the corrupted results the forecast's processors delivered
+   in the window, the quantity pHeld forecasts; corruptWeighted weighs them
+   by criticality, as the decision utility does. */
+function actionCalibration(a) {
+  const o = a && a.window && a.window.obs;
+  return o ? {
+    windowEnd: a.window.t1, observedAt: o.t, partial: o.partial,
+    done: o.done, failed: o.failed, tripped: o.tripped, corrupt: r3(o.corrupt), corruptWeighted: r3(o.corruptW),
+  } : null;
+}
+
+/* One calibration sample from a recorded action: the forecast pHeld and
+   whether that event held, or null when the window cannot be judged.
+   - Still open: not judged.
+   - The run ends inside the window (runEnd, when the caller knows it, also
+     catches windows a later action overtook first): whether the event
+     would have held is not observed. When a run ends does not depend on
+     what happens in the window, so leaving out every such window, failed
+     or not, keeps the sample fair. Keeping only the ones that had already
+     failed would not: a failure shows early (a spare that does not start),
+     a success only at the end of the window.
+   - A later action overtook it: a failure (the action failed, a processor
+     tripped, a corrupted result was delivered) is what usually prompts the
+     next action, so a window that had already failed counts as not held;
+     leaving it out would hide failures. One overtaken before anything
+     failed cannot be judged.
+   The engine counts work in fractions of a result, so "no corrupted
+   result" is a count under half a result. */
+export function calibrationSample(a, runEnd = Infinity) {
+  const cal = a && a.calibration, p = a && a.predicted && a.predicted.pHeld;
+  if (!cal || p == null) return null;
+  if (cal.partial === 'run-end' || cal.windowEnd > runEnd) return null;
+  const broken = cal.failed || cal.tripped || cal.corrupt >= 0.5;
+  if (cal.partial && !broken) return null;
+  return { p, held: cal.done && !broken };
+}
+
+/* The incident's last executed action, the one its outcome is measured
+   against. Earlier actions keep their own calibration in actions[]. */
+function calibration(inc) {
+  return actionCalibration(inc.actions[inc.actions.length - 1]);
 }
 
 function precursorText(p) {
@@ -191,31 +249,107 @@ export function actionStats(records) {
 /* Browser persistence for incidents generated on this device.          */
 /* ------------------------------------------------------------------ */
 
+/* The browser's storage, or null. Just reading `localStorage` throws when
+   the browser blocks storage for the site, so it is read inside a try. */
+function browserStorage() {
+  try { return typeof localStorage !== 'undefined' && localStorage ? localStorage : null; } catch { return null; }
+}
+
+/* Oldest first: by the time a record was made, then by id. */
+const byAge = (a, b) => (a.recordedAt || '').localeCompare(b.recordedAt || '') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/* Each record is stored under its own key. Saving never reads, merges and
+   rewrites a shared list, so two tabs recording at the same moment each
+   write only their own new record: neither can overwrite the other's, and a
+   tab with an old view cannot bring back records the cap has removed. The
+   oldest records beyond the cap are removed by key. */
 export class IncidentStore {
   constructor(storage) {
-    this.storage = storage !== undefined ? storage : (typeof localStorage !== 'undefined' ? localStorage : null);
+    this.storage = storage !== undefined ? storage : browserStorage();
+    // false: new records last for this visit only. failure says why:
+    // 'blocked' (no storage for the site) or 'full' (a write was refused)
+    this.persistent = !!this.storage;
+    this.failure = this.storage ? null : 'blocked';
     this.records = [];
+    this.unsaved = new Map(); // records storage refused, kept for this visit
     this.load();
   }
-  load() {
-    if (!this.storage) return;
-    try {
-      const raw = this.storage.getItem(STORE_KEY);
-      const arr = raw ? JSON.parse(raw) : [];
-      this.records = Array.isArray(arr) ? arr.filter((r) => r && r.schema === SCHEMA) : [];
-    } catch { this.records = []; }
+  keys() {
+    const out = [];
+    for (let i = 0; i < this.storage.length; i++) {
+      const k = this.storage.key(i);
+      if (k && k.startsWith(STORE_PREFIX)) out.push(k);
+    }
+    return out;
   }
-  save() {
-    if (!this.storage) return;
-    try { this.storage.setItem(STORE_KEY, JSON.stringify(this.records.slice(-STORE_CAP))); } catch { /* quota: keep in memory */ }
+  read() {
+    if (!this.storage) return null;
+    try {
+      // a record never changes once written, so one already parsed is reused
+      const known = new Map(this.records.map((r) => [r.id, r]));
+      const out = [];
+      for (const k of this.keys()) {
+        let r = known.get(k.slice(STORE_PREFIX.length)) || null;
+        if (!r) { try { r = JSON.parse(this.storage.getItem(k)); } catch { /* a damaged entry is skipped */ } }
+        if (r && r.schema === SCHEMA) out.push(r);
+      }
+      return out.sort(byAge);
+    } catch { return null; }
+  }
+  load() {
+    const arr = this.read();
+    if (!arr) return;
+    for (const r of arr) this.unsaved.delete(r.id);
+    this.records = arr.concat([...this.unsaved.values()]).sort(byAge).slice(-STORE_CAP);
   }
   add(rec) {
     if (this.records.some((r) => r.id === rec.id)) return;
-    this.records.push(rec);
-    if (this.records.length > STORE_CAP) this.records.splice(0, this.records.length - STORE_CAP);
-    this.save();
+    if (this.storage) {
+      // the new record joins any that storage refused before, and all of
+      // them are tried again: an earlier one may fit now
+      this.unsaved.set(rec.id, rec);
+      this.flush();
+      this.load();
+    }
+    if (!this.records.some((r) => r.id === rec.id)) {
+      this.records.push(rec);
+      this.records.sort(byAge);
+      if (this.records.length > STORE_CAP) this.records.splice(0, this.records.length - STORE_CAP);
+    }
   }
-  clear() { this.records = []; this.save(); }
+  /* Write the records storage has not accepted yet, oldest first. While any
+     is still refused (quota exceeded, or the browser refused the write) the
+     store is not persistent: those records would be lost on reload, so
+     Mission Control keeps its notice up and gives their number. */
+  flush() {
+    let wrote = false;
+    for (const r of [...this.unsaved.values()].sort(byAge)) {
+      try {
+        this.storage.setItem(STORE_PREFIX + r.id, JSON.stringify(r));
+        this.unsaved.delete(r.id);
+        wrote = true;
+      } catch { /* kept for this visit, tried again with the next record */ }
+    }
+    this.persistent = this.unsaved.size === 0;
+    this.failure = this.persistent ? null : 'full';
+    if (wrote) { try { this.trim(); } catch { /* the cap applies on the next write */ } }
+  }
+  /* Remove the oldest stored records beyond the cap. */
+  trim() {
+    if (this.keys().length <= STORE_CAP) return;
+    const all = this.read();
+    if (!all || all.length <= STORE_CAP) return;
+    for (const r of all.slice(0, all.length - STORE_CAP)) this.storage.removeItem(STORE_PREFIX + r.id);
+  }
+  clear() {
+    this.records = [];
+    this.unsaved.clear();
+    if (!this.storage) return;
+    // nothing refused is left to lose
+    this.persistent = true;
+    this.failure = null;
+    try { for (const k of this.keys()) this.storage.removeItem(k); } catch { /* nothing stored */ }
+  }
   all() { return this.records.slice(); }
   exportJSON() { return JSON.stringify({ schema: SCHEMA, simulated: true, exported: this.records.length, records: this.records }, null, 1); }
 }

@@ -83,7 +83,7 @@ each act lands near its ten-second mark. It never scripts an outcome.
   and Protective safe mode as fallback. Each shows
   predicted reliability, energy, recovery time and mission impact from a 30-minute
   look-ahead; rejected ones show the hard limit they break; the selected one shows why
-  (utility 81.7 for the transfer to SAT-09 against 72.6 for reducing load). The ten-second
+  (utility 79.0 for the transfer to SAT-16 against 69.6 for reducing load). The ten-second
   hold here is labelled as a pause for review.
 - [x] **40 to 50 s, recovery.** 16 GB checkpoint over two laser hops at about 1.4 Gbps,
   link drops and 30 s re-acquisition included; SAT-01 keeps processing until it lands.
@@ -95,16 +95,16 @@ Measured over one orbit of the guided scenario (default settings):
 
 | Measured | With Vantage | Without: ride out | Without: payload off |
 |---|---:|---:|---:|
-| Correct results delivered | 6,217 | 6,048 | 2,853 |
-| Critical results delivered | 2,880 | 2,741 | 1,377 |
+| Correct results delivered | 6,136 | 5,998 | 2,837 |
+| Critical results delivered | 2,895 | 2,721 | 1,368 |
 | Corrupted results delivered | 3.0 | 9.0 | 3.0 |
 | Corrupted critical results | 0.0 | 4.0 | 0.0 |
-| Mission inputs lost | 14 | 146 | 1,808 |
-| Mission data preserved | 99.77% | 97.64% | 70.73% |
-| Processor downtime | 12.0 min | 52.3 min | 1,129.8 min |
-| Time above the 85 °C limit | 0.9 min | 29.9 min | 22.2 min |
+| Mission inputs lost | 1 | 138 | 1,806 |
+| Mission data preserved | 99.99% | 97.77% | 70.76% |
+| Processor downtime | 12.0 min | 52.1 min | 1,129.8 min |
+| Time above the 85 °C limit | 0.9 min | 28.3 min | 20.3 min |
 | Thermal trips | 0 | 1 | 0 |
-| Energy consumed | 14,720 Wh | 14,021 Wh | 10,974 Wh |
+| Energy consumed | 14,609 Wh | 13,980 Wh | 10,960 Wh |
 | Workloads reassigned | 1 | 0 | 0 |
 
 Vantage costs energy (about 5% more than riding out), and the page says so in red.
@@ -150,9 +150,24 @@ Vantage costs energy (about 5% more than riding out), and the page says so in re
 - [x] Array and battery estimates; power prognosis for the next orbit.
 - [x] Radiation guard: per workload, the cheapest of four verification modes that keeps
   escaped errors under tolerance at the measured flux, with two-minute hysteresis.
-- [x] Scheduling and placement: candidate nodes filtered on spare capacity, energy,
-  radiation and a live crosslink route; widest-path routing; transfers that stall when
-  geometry changes; a transfer must beat the best local option by a margin.
+- [x] Scheduling and placement: candidate nodes filtered on spare capacity (including
+  transfers already on their way to them), energy, radiation and a live crosslink route;
+  widest-path routing that takes the fewest hops among equally fast routes; transfers
+  that stall when geometry changes; a transfer must beat the best local option by a margin.
+- [x] Task accounting: every mission input that arrives is delivered, still queued, or
+  lost. Upsets, detected errors, thermal and overcurrent trips, power cycles and spare
+  starts move work between those states and never create or destroy it. Tested in every
+  preset; checked in all three worlds of the comparison. A crash (watchdog reboot, trip,
+  overcurrent, power cycle, spare switch, safe mode, load shed) loses only an attempt in
+  flight, so an input still waiting in its queue survives it. Verification can reject only
+  results completed in the same step, and the output of bad weights is counted after
+  verification, once, even when an upset hits the same result.
+- [x] Approvals: a plan waiting for the operator carries the state revision it was made
+  at. Every executed action and every injected fault advances the revision, so a plan made
+  before another approval in the same step, or before a fault, is planned again rather
+  than executed stale; if planning again finds no valid action, the satellite goes to
+  safe mode and the operator sees the escalation instead of another prompt. Mission
+  Control stays paused while any other decision is still waiting.
 
 ## 6. Reliability Engine
 
@@ -183,24 +198,42 @@ Learning experiment, 90 simulated episodes (`data/learning-experiment.json`):
 
 | Measured | With history | Datasheets only |
 |---|---:|---:|
-| Corrupted critical results delivered | 93.7 | 106.7 |
-| Corrupted results, all workloads | 216.7 | 260.7 |
+| Corrupted critical results delivered | 34.8 | 36.8 |
+| Corrupted results, all workloads | 215.6 | 259.6 |
 | Recovery actions that failed | 4 | 6 |
-| Spare activations that failed | 4 of 24 | 6 of 18 |
-| Mission inputs lost | 401.7 | 406 |
-| Energy | 797,775 Wh | 791,402 Wh |
-| Incidents resolved | 88.9% | 88.1% |
+| Spare activations that failed | 4 of 23 | 6 of 17 |
+| Mission inputs lost | 98.1 | 103.8 |
+| Energy | 794,359 Wh | 788,409 Wh |
+| Incidents resolved | 88.7% | 88.1% |
 
-History buys 12% fewer corrupted critical results (17% across all workloads) and fewer
-failed actions; it costs 0.8% more energy, because a higher learned upset rate raises
-verification sooner. Inputs lost differ by 4.3 in history's favour, less than the swing
-in a single episode (21.3 in episode 50). Resolution rate and prediction errors move
-within noise. The page reports all of this, not only the gains.
+History buys 17% fewer corrupted results across all workloads, 5% fewer on critical
+workloads alone, and fewer failed actions; it costs 0.8% more energy, because a higher
+learned upset rate makes the radiation guard raise verification at lower radiation
+levels. The gap opens as the record grows: corrupted results per quarter of the run,
+history against datasheets, 71.8 vs 73.8, 50.4 vs 66.4, 46.2 vs 63.2, 47.2 vs 56.2.
+Inputs lost differ by 5.7 in history's favour, less than the swing in a single episode
+(21.3 in episode 50). Resolution rate and prediction errors move within noise. The page
+reports all of this, not only the gains. Corrupted critical results count critical
+workloads only.
 
-What was learned against the simulator's hidden truth: Vendor A upset rate 1.58x
-(truth 1.6x), reboot 1.50x (truth 1.5x); Vendor B spare start 79% with a 90% interval of
-65% to 94% (truth 78%, datasheet 98%); long-range link drops 1.60x (truth 2.6x, interval
-1.04 to 2.27: the prior still holds it back).
+Calibration: each executed action's forecast gives pHeld, the probability that the
+action holds over the forecast's own satellites and horizon, that is, it completes, no
+processor in the set trips, and none of them delivers a corrupted result. The engine
+observes exactly that event, counting corrupted results per processor as the forecast
+does, and every executed action is scored, not only an incident's last. A window that a
+later action overtook counts as not held if the event had already failed, since failures
+are what prompt new actions, and is left out otherwise. A window the episode ends inside
+is left out whether or not it failed: a failure shows early and a success only at the end,
+so keeping the early failures would bias the sample. Scored this way, both arms forecast
+slightly cautiously and equally well: history forecast 93.7% held and datasheets 95.1%,
+96.8% held in both, Brier score 0.031 over 94 windows against 0.029 over 93. History's
+gains are the outcomes in the table, not this calibration. The 98-minute power forecasts
+never finish inside a one-hour episode, so the experiment cannot score them.
+
+What was learned against the simulator's hidden truth: Vendor A upset rate 1.57x
+(truth 1.6x), reboot 1.50x (truth 1.5x); Vendor B spare start 78% with a 90% interval of
+63% to 93% (truth 78%, datasheet 98%); long-range link drops 1.75x (truth 2.6x, interval
+1.22 to 2.37: the prior still holds it back).
 
 ## 7. Homepage and site
 
@@ -238,15 +271,15 @@ Run by `tests/acceptance.cjs` against a local server, in one browser session.
 | # | Point | Latest result |
 |---|---|---|
 | 1 | Understand what Vantage does | Hero headline and lede; button above the fold |
-| 2 | Launch a working constellation | Running 3.5 s after the click |
+| 2 | Launch a working constellation | Running 3.4 s after the click |
 | 3 | Select a satellite | Inspector switches to SAT-09 |
 | 4 | Inspect changing telemetry | Six live charts; readouts change over time |
 | 5 | Introduce a failure | Latch-up injected on SAT-03 in the sandbox |
 | 6 | Consequences propagate | Flux, verification, utilization 47% to 84%, power 213 to 328 W, junction rising |
 | 7 | Vantage diagnoses | Heat path 0.264 K/W, 3.1x datasheet |
 | 8 | Compare recovery strategies | 7 options, 2 valid, all with predictions |
-| 9 | Why one was selected | Transfer to SAT-09, highest utility among valid options (81.7) |
-| 10 | Workload migration | W01 SAT-01 to SAT-09 over 2 hops, 3 link drops |
+| 9 | Why one was selected | Transfer to SAT-16, highest utility among valid options (79.0) |
+| 10 | Workload migration | W01 SAT-01 to SAT-16 over 2 hops, 3 link drops |
 | 11 | With and without Vantage | Corrupted critical 0.0 vs 4.0; trips 0 vs 1 |
 | 12 | Inspect a recorded incident | This visit's incidents appear with every section |
 | 13 | How history improves decisions | Decision states the history applied; arms table on Reliability |
@@ -265,8 +298,9 @@ Run by `tests/acceptance.cjs` against a local server, in one browser session.
   through five incidents. The cost is honest: more downtime on a node that cannot be
   saved on orbit. Limits that remain: a rate needs about 8 minutes of computing data and
   restarts after a step, and the forecast assumes the growth continues at that rate.
-- [ ] **Link posterior shrinkage.** 14 observed drops are not enough to pull the long-range
-  link estimate to the hidden 2.6x. A longer corpus run or a weaker prior would.
+- [ ] **Link posterior shrinkage.** 21 observed drops against 10.3 expected bring the
+  long-range link estimate to 1.75x (interval 1.22 to 2.37), short of the hidden 2.6x. A
+  longer corpus run or a weaker prior would close the gap.
 - [x] **Cross-engine reproducibility (fixed).** Runs used to be bit-identical on one
   JavaScript engine only: Node 22 and Chromium 158 differed in the last bit of some
   `Math.pow` results (V8 12.4 transcribes fdlibm's last step with the correction term in
@@ -290,6 +324,80 @@ Run by `tests/acceptance.cjs` against a local server, in one browser session.
   81.7 against 72.6 for reducing load, which are the figures in this document; every
   result in section 3 is unchanged. Regenerating `data/` moved its numbers only in the
   last digits (under 1e-12 relative).
+- [x] **Review fixes (fixed).** An automated review of the pull request raised 19
+  findings; each was checked against the code, confirmed and fixed.
+  - Engine accounting: rejected attempts were credited as deliveries, crash losses were
+    counted for idle workloads, and latch-up current kept flowing with the processor off.
+    Work is now conserved (tested).
+  - Decisions: destinations did not reserve capacity for transfers already on their way;
+    trip probability counted temperatures reached after the processor was switched off;
+    the critical corruption limit ignored bad model outputs; a fast long route could
+    displace a slower direct one.
+  - Operations: the outcome was measured against the recommendation even when the
+    operator chose another action; a plan could be approved after the situation changed
+    (it is now re-planned first); an interrupted spare start was recorded as a spare
+    failure; the baseline's ground alert carried over from one solar event to the next.
+  - Learning: reliability was scored against resolution rather than the predicted event,
+    and the critical count included important workloads.
+  - Browser: denied storage access threw; two tabs could erase each other's incidents;
+    skipping and replaying the guided run left a queued transition; controls worked
+    before the simulator existed; a rerun in guided Results never finished; colours and
+    spacing bypassed the design tokens.
+
+  Fixed alongside: a latch-up can no longer be injected into an unpowered rail, the
+  history request gives up after 8 seconds, and Mission Control says when the browser
+  blocks storage.
+- [x] **Second review round (fixed).** A second automated review raised 14 findings on
+  the first round's fixes; each was checked against the code, confirmed and fixed.
+  - Engine accounting: a crash discarded inputs still waiting in the queue; verification
+    could reject results delivered in earlier steps; the output of bad weights was counted
+    before verification, so a rejected attempt kept it and an escaped upset on the same
+    result counted twice; safe mode left a latch-up drawing current for one more step.
+    Alongside, a bus load shed now loses the attempt in flight like every other rail-off
+    event.
+  - Decisions: a workload in transit from a relay on the proposed route was forecast on
+    the relay instead of its destination, and destinations reserved the sender's
+    verification cost instead of the protection the workload will need there.
+  - Operations: two plans made in the same step could both be approved (the second is now
+    planned again); a re-plan that escalated still asked for approval; a spare that
+    started and was then shed by the bus was recorded as interrupted; lessons followed the
+    recommendation rather than the executed option, and records now keep the override and
+    the executed workloads.
+  - Learning: forecasts were scored from confirmation to closure on the focus workloads
+    only; they are now observed over their own workloads, satellites and horizon, and
+    incomplete windows are left out. Interrupted spare starts no longer count as spare
+    failures in the experiment.
+  - Browser: two tabs that read before either wrote could still lose a record, and a tab
+    with an old view could bring back records the cap had removed; each record now has its
+    own storage key, so no tab rewrites a shared list. A full store kept reporting records
+    as saved; Mission Control now says so as soon as a write is refused. A comparison
+    started earlier could write over the Results act; one job now owns the Results pane.
+- [x] **Third review round (fixed).** A third automated review raised seven findings; six
+  were confirmed and fixed in a follow-up pull request, and one did not apply.
+  - Engine accounting: a thermal trip followed by safe mode in the same step lost two
+    queued inputs for one interrupted attempt. An attempt is now lost once per step.
+  - Decisions: a transfer already under way was moved to its destination at the start of
+    every forecast, so its sender, or a relay, lost that workload's heat even when the
+    transfer had stalled on a failed terminal and would be aborted. The workload now stays
+    on its sender until it is expected to arrive, and its destination reserves capacity
+    for it until then, or until a stalled transfer would be aborted. Routes skip a failed
+    crosslink terminal at once instead of after the next rebuild of the link graph.
+  - Operations: a record's identity left out what the operator approved, so two tabs on
+    the same seed that chose differently could write the same record. Approvals and
+    setting changes are now logged with their time, like injections, and the identity
+    includes them.
+  - Learning: calibration scored a criticality-weighted threshold the forecast does not
+    predict, and dropped the failures of actions a later action overtook. Forecast and
+    observation now share one event (section 6), with corrupted results counted per
+    processor in both, so a workload that arrives or leaves during the window is counted
+    the same way. Found while fixing it: keeping the early failures from windows the run
+    ended inside, while dropping their successes, biased the sample against the spare;
+    those windows are now left out whatever happened in them.
+  - Browser: a large record refused by full storage was forgotten, and the notice
+    cleared, as soon as a smaller record fit. Refused records are now kept for the visit,
+    retried with every new record, and counted in the notice until all are saved.
+  - Did not apply: migrating records from an earlier storage key. That key existed only
+    on the review branch and never reached the site, so no visitor has records under it.
 - [ ] **Energy cost of history.** The learned upset rate raises verification sooner and
   costs 0.8% energy. A guard that weighs energy against the workload's tolerance could
   recover some of it.

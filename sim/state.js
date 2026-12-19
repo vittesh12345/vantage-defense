@@ -63,7 +63,7 @@ export function makeSatellite(idx, plane, slot, vendor, el, rng) {
     backupDead: false, throttled: false, cmdCap: 1, util: 0, pProc: 0,
     latchW: 0, runawayU: 0, islW: 0, islOk: true,
     health: 1,
-    counters: { sdcCaught: 0, sdcEscaped: 0, sefi: 0, trips: 0, throttleSec: 0, overLimitSec: 0 },
+    counters: { sdcCaught: 0, sdcEscaped: 0, sefi: 0, trips: 0, throttleSec: 0, overLimitSec: 0, corrupted: [0, 0, 0, 0] },
     // what Vantage receives (noisy) and what it believes
     tm: { t: 0, Tj: 30, Tp: 10, pProc: 0, util: 0, flux: 1, soc: 0.85, gen: 0, load: 0, mode: 'primary' },
     est: null,

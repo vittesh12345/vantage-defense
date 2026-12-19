@@ -18,13 +18,13 @@
    Nothing here is a trained model. The utility weights are a stated policy,
    adjustable in the sandbox. */
 
-import { stepSatellite } from './physics.js';
+import { stepSatellite, loseInFlight, COMPUTING } from './physics.js';
 import { updateGeometry } from './state.js';
-import { stepTransfers, widestPath, newTransfer } from './network.js';
+import { stepTransfers, widestPath, newTransfer, pathState, linkHazard } from './network.js';
 import { beliefParams, linkHazardScale } from './belief.js';
 import { heatPath } from './maintenance.js';
 import { applyGuard, chooseVerification } from './guard.js';
-import { LIMITS } from './hardware.js';
+import { LIMITS, LINK } from './hardware.js';
 import { VERIF, TOLERANCE, BUFFER_MIN } from './workloads.js';
 import { normalCdf } from './rng.js';
 import { radiationAt } from './environment.js';
@@ -63,7 +63,7 @@ export const POWER_HORIZON = 5880;
 const ROLL_DT = 10;
 const TRANSFER_MARGIN = 2;
 const LOCK_SEC = 1800;
-const CRIT_W = { 3: 1, 2: 0.5, 1: 0.2 };
+export const CRIT_W = { 3: 1, 2: 0.5, 1: 0.2 };
 /* Hard limit on expected corrupted critical results over the look-ahead
    window: four times what the radiation guard's tolerance allows a critical
    stream in 30 minutes. A recovery action may not buy its benefit by quietly
@@ -108,7 +108,7 @@ export function applyAction(S, ctx, sat, opt) {
       sat.mode = 'backup-start';
       sat.modeUntil = S.t + B.startSec;
       sat.latchW = 0; // the primary is powered down, which clears a latch-up on its rail
-      for (const w of hosted) if (w.state === 'run') w.lost += Math.min(1, w.backlog);
+      for (const w of hosted) if (w.state === 'run') loseInFlight(w);
       ctx.emit('compute:backup-start', sat, { startSec: B.startSec });
       break;
     }
@@ -119,7 +119,7 @@ export function applyAction(S, ctx, sat, opt) {
       sat.mode = 'power-cycle';
       sat.modeUntil = S.t + 20;
       sat.latchW = 0;
-      for (const w of hosted) if (w.state === 'run') w.lost += Math.min(1, w.backlog);
+      for (const w of hosted) if (w.state === 'run') loseInFlight(w);
       break;
     case 'reload-weights':
       for (const w of targets) { w.state = 'reload'; w.reloadUntil = S.t + 120; }
@@ -131,9 +131,16 @@ export function applyAction(S, ctx, sat, opt) {
       sat.restartWhenCool = true;
       break;
     case 'safe-mode':
+      // the processor rail is switched off: like every rail-off event this
+      // clears a latch-up (no current from this step on) and loses the
+      // attempt in flight
       sat.mode = 'off';
       sat.offReason = 'safe';
-      for (const w of hosted) { w.state = 'defer'; w.deferUntil = Infinity; }
+      sat.latchW = 0;
+      for (const w of hosted) {
+        if (w.state === 'run') loseInFlight(w);
+        w.state = 'defer'; w.deferUntil = Infinity;
+      }
       break;
     default:
       break;
@@ -184,7 +191,7 @@ function liteSat(sat, belief) {
     cmdCap: sat.cmdCap, capUntil: sat.capUntil ?? null, util: sat.util, pProc: sat.pProc, islW: 0, islOk: sat.islOk,
     health: sat.health, restartWhenCool: sat.restartWhenCool || false,
     energy: { procWh: 0, islWh: 0, totalWh: 0 },
-    counters: { sdcCaught: 0, sdcEscaped: 0, sefi: 0, trips: 0, throttleSec: 0, overLimitSec: 0 },
+    counters: { sdcCaught: 0, sdcEscaped: 0, sefi: 0, trips: 0, throttleSec: 0, overLimitSec: 0, corrupted: [0, 0, 0, 0] },
     gen: sat.gen, load: sat.load,
   };
   if (belief) {
@@ -204,12 +211,40 @@ function liteSat(sat, belief) {
 function liteWl(w, belief, est) {
   return {
     ...w,
-    arrived: 0, delivered: 0, corrupt: 0, caught: 0, lost: 0, hUndet: 0,
+    arrived: 0, delivered: 0, corrupt: 0, caught: 0, lost: 0,
     backlog0: w.backlog,
     host0: w.host,
     weightsBad: belief ? !!(est && est.katFail && est.katFail.has(w.id)) : w.weightsBad,
     overflowing: false,
   };
+}
+
+/* When a transfer already under way is expected to complete (at), and until
+   when it draws crosslink power (end): at the rate its path gives now, with
+   the expected re-acquisition delays after drops, as the look-ahead models
+   its own transfers. A stalled transfer is aborted LINK.stallAbortSec after
+   it stalled unless its path comes back, leaving the workload on its sender,
+   so it is not counted on to complete. */
+function transferEta(S, tr, hzScale) {
+  if (tr.state === 'stalled') return { at: Infinity, end: (tr.stalledSince ?? S.t) + LINK.stallAbortSec };
+  const { rate, ranges } = pathState(S.sats, tr.path);
+  if (rate <= 0) return { at: Infinity, end: S.t + LINK.stallAbortSec };
+  let hz = 0;
+  for (const r of ranges) hz += linkHazard(r, false, hzScale);
+  const eff = rate / (1 + hz * LINK.reacquireSec);
+  const at = Math.max(S.t, tr.stallUntil || 0) + (tr.sizeGB - tr.sentGB) * 8 / eff;
+  return { at, end: at };
+}
+
+/* Processor demand (CU) a workload will need on a target, at the protection
+   it will need there at the worst radiation the target meets in the next 30
+   minutes (not the protection it runs with at its sender). */
+function inboundCU(S, tgt, w, fluxMax = null, tb = beliefParams(S, tgt)) {
+  if (fluxMax == null) {
+    fluxMax = Math.max(1, tgt.tm.flux);
+    for (const f of fluxForecast(S, tgt, HORIZON, 60)) fluxMax = Math.max(fluxMax, f.flux);
+  }
+  return w.rate * w.taskWork * VERIF[chooseVerification(tgt, w, fluxMax, tb).key].overhead;
 }
 
 /* Run one option forward. mode 'belief' = Vantage's prediction; mode
@@ -232,16 +267,44 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
     R.sats[i] = c;
   }
   for (const w of S.wls) if (set.has(w.host)) R.wls.push(liteWl(w, belief, S.sats[w.host].est));
+  // Transfers already under way that touch this forecast. A workload keeps
+  // running on its sender until its transfer is expected to complete, so a
+  // sender in the forecast (a relay on the proposed route, say) keeps that
+  // heat. A stalled transfer is not counted on to complete: unless its path
+  // comes back it is aborted, which leaves the workload where it is. Until
+  // the workload arrives, the destination's capacity is reserved for it at
+  // the protection it will need there, so two incidents cannot both plan on
+  // the same spare capacity. The transfer's crosslink power is drawn along
+  // its path while it lasts.
+  const pending = [];
+  const hz = linkHazardScale(S);
+  for (const tr of S.transfers) {
+    if (tr.state !== 'active' && tr.state !== 'stalled') continue;
+    if (!tr.path.some((v) => set.has(v))) continue;
+    const w = S.wls.find((x) => x.id === tr.wid);
+    if (!w || w.host === tr.to) continue;
+    let c = R.wls.find((x) => x.id === w.id) || null;
+    if (!c && set.has(tr.to)) {
+      // the sender is outside the forecast: the workload enters it on arrival
+      c = liteWl(w, belief, S.sats[w.host].est);
+      R.wls.push(c);
+    }
+    const p = { c, to: tr.to, path: tr.path, ...transferEta(S, tr, hz), res: null, arrived: false, over: false };
+    if (c && set.has(tr.to)) {
+      p.res = { crit: w.crit, cu: inboundCU(S, S.sats[tr.to], w) };
+      (R.sats[tr.to].reserved || (R.sats[tr.to].reserved = [])).push(p.res);
+    }
+    pending.push(p);
+  }
   const events = [];
   const ctx = { seed, k: 0, t: S.t, dt: ROLL_DT, expected: belief, emit: (type, sat, data) => events.push({ t: ctx.t, type, sat: sat ? sat.idx : null, data }) };
   const src = R.sats[srcIdx];
   if (src.mode === 'off' && src.offReason === 'safe' && opt.action !== 'safe-mode') exitSafe(R, ctx, src);
   applyAction(R, ctx, src, { ...opt, route: opt.route ? { ...opt.route, path: opt.route.path.slice() } : null });
 
-  const hz = linkHazardScale(S);
   const startHealth = new Map([...set].map((i) => [i, R.sats[i].health]));
   const p0 = new Map([...set].map((i) => [i, S.sats[i].tm.pProc]));
-  let peakTj = -Infinity, peakTjAny = -Infinity, minSoc = 1, tripAt = null, overWarnSec = 0, maxTargetUtil = 0;
+  let peakTj = -Infinity, peakTjAny = -Infinity, peakTjRun = -Infinity, minSoc = 1, tripAt = null, overWarnSec = 0, maxTargetUtil = 0;
   let lastBad = 0;
   const RDT = horizon > HORIZON ? 20 : ROLL_DT;
   R.dt = RDT; ctx.dt = RDT;
@@ -252,6 +315,28 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
     releaseTimers(R, ctx);
     for (const i of set) updateGeometry(R, R.sats[i], R.t);
     stepTransfers(ctx, R, { hazardScaleLong: hz });
+    for (const p of pending) {
+      if (R.t <= p.end) {
+        for (let h = 0; h < p.path.length; h++) {
+          const v = R.sats[p.path[h]];
+          if (!v) continue; // outside this forecast
+          if (h < p.path.length - 1) v.islW += LINK.txW;
+          if (h > 0) v.islW += LINK.rxW;
+        }
+      }
+      if (p.over) continue;
+      if (R.t >= p.at) {
+        // arrived: the reservation becomes the workload itself
+        p.over = p.arrived = true;
+        if (p.res) { const rs = R.sats[p.to].reserved; rs.splice(rs.indexOf(p.res), 1); }
+        if (p.c) { p.c.host = p.to; if (p.c.state === 'defer') p.c.state = 'run'; }
+      } else if (R.t > p.end) {
+        // aborted: the workload stays on its sender, so nothing is reserved
+        // for it any more
+        p.over = true;
+        if (p.res) { const rs = R.sats[p.to].reserved; rs.splice(rs.indexOf(p.res), 1); }
+      }
+    }
     for (const i of set) {
       const c = R.sats[i];
       if (c.rjpGrowth > 0) c.rjpMult *= 1 + c.rjpGrowth * RDT / 3600;
@@ -266,6 +351,8 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
       if (i !== srcIdx) maxTargetUtil = Math.max(maxTargetUtil, c.util);
     }
     if (src.Tj > peakTj) peakTj = src.Tj;
+    // only a processor that is running can trip
+    if (COMPUTING.has(src.mode) && src.Tj > peakTjRun) peakTjRun = src.Tj;
     if (tripAt === null && events.some((e) => e.type === 'thermal:trip')) tripAt = R.t - S.t;
     // the source is safe when it is cool and its focus workloads are being served
     let bad = src.Tj >= LIMITS.tSafe || src.mode === 'tripped' || src.mode === 'rebooting' || src.mode === 'backup-start';
@@ -275,11 +362,13 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
       if (w.overflowing) bad = true;
     }
     if (R.transfers.some((tr) => tr.state === 'active' || tr.state === 'stalled')) bad = true;
+    // so is a focus workload still on its way out on an earlier transfer
+    if (pending.some((p) => !p.arrived && R.t < p.end && p.c && focusW.has(p.c.id))) bad = true;
     if (bad) lastBad = s * RDT;
   }
 
   // ---- outcome summary ----
-  const tr = R.transfers[0] || null;
+  const tr = opt.action === 'transfer' ? (R.transfers.find((x) => x.wid === opt.wid && x.from === srcIdx) || null) : null;
   let pAction = 1;
   if (opt.action === 'transfer') pAction = tr && tr.state === 'done' ? 1 : 0;
   if (opt.action === 'backup') {
@@ -292,8 +381,8 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
     // uncertainty of the resistance now, and of its growth over the window
     const hp = heatPath(S.sats[srcIdx], S.t);
     const rel = S.sats[srcIdx].est ? hp.sig / hp.R + hp.se * horizon : 0.1;
-    const sigma = 1.5 + Math.max(0, peakTj - src.Tp) * rel;
-    pTrip = tripAt !== null ? 1 : normalCdf((peakTj - LIMITS.tTrip) / sigma);
+    const sigma = 1.5 + Math.max(0, peakTjRun - src.Tp) * rel;
+    pTrip = tripAt !== null ? 1 : (peakTjRun === -Infinity ? 0 : normalCdf((peakTjRun - LIMITS.tTrip) / sigma));
   } else pTrip = tripAt !== null ? 1 : 0;
 
   let undetW = 0, undet3 = 0, arrivedW = 0, okW = 0, lost3 = 0, arrived3 = 0;
@@ -302,7 +391,10 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
   for (const w of R.wls) {
     if (w.host0 !== srcIdx && w.crit >= 2) { otherArr += w.arrived; otherOk += Math.max(0, w.delivered - w.corrupt); }
     const cw = CRIT_W[w.crit];
-    const und = belief ? w.hUndet : w.corrupt;
+    // corrupted results the forecast expects: radiation upsets that escape
+    // verification and the output of weights known to be bad (both are in
+    // corrupt, once)
+    const und = w.corrupt;
     undetW += cw * und;
     arrivedW += cw * w.arrived;
     okW += cw * Math.max(0, w.delivered - w.corrupt);
@@ -322,16 +414,31 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
     if (c.mode === 'primary' || c.mode === 'backup') {
       const C = (c.mode === 'backup' && c.P.backup ? c.P.capCU * c.P.backup.capFrac : c.P.capCU) * Math.min(c.cmdCap, c.throttled ? 0.5 : 1);
       let demand = c.runawayU * C;
+      for (const r of c.reserved || []) demand += r.cu; // still promised to work on its way here
       for (const w of R.wls) if (w.host === i && w.state === 'run') demand += w.rate * w.taskWork * VERIF[w.verif].overhead;
       loadMax = Math.max(loadMax, C > 0 ? demand / C : 0);
     }
   }
+  // reliability, for the decision utility: corrupted results weighed by
+  // criticality, so a corrupted low-priority result costs less than a
+  // critical one. It is a score, not the probability of anything observable.
   const reliability = pAction * (1 - pTrip) * exp(-undetW);
+  // pHeld: the probability that the action holds over this forecast's
+  // satellites and horizon, that is, it completes, no processor in the
+  // forecast trips, and none of those processors delivers a corrupted result
+  // (a Poisson count with the expected number forecast here). Counted per
+  // processor, as the engine counts it, so a workload that arrives in the
+  // set or leaves it during the window is counted while it is in the set,
+  // in the forecast and in the observation alike. This is the event
+  // calibration observes and scores.
+  let corruptSet = 0;
+  for (const i of set) for (const n of R.sats[i].counters.corrupted) corruptSet += n;
+  const pHeld = pAction * (1 - pTrip) * exp(-corruptSet);
   const thru = arrivedW > 0 ? Math.min(1, okW / arrivedW) : 1;
   const recoverySec = lastBad >= horizon - RDT ? null : lastBad;
   return {
     mode,
-    reliability, pAction, pTrip, undetW, undet3, thru,
+    reliability, pHeld, pAction, pTrip, undetW, undet3, thru,
     missionImpact: 1 - thru,
     energyWh: energy, recoverySec, damage,
     peakTj, peakTjAny, minSoc, overWarnSec, tripAt, maxTargetUtil,
@@ -339,6 +446,9 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
     otherThru23: otherArr > 0 ? Math.min(1, otherOk / otherArr) : 1,
     loadMax, margin: Math.max(0, 1 - Math.min(1, loadMax)),
     tasks: { arrived: arrivedAll, delivered: deliveredAll, corrupt: corruptAll, lost: lostAll },
+    // what this forecast covers: its satellites and horizon (the outcome is
+    // later measured over exactly this scope)
+    scope: { sats: [...set], horizon },
     transfer: tr ? { state: tr.state, sentGB: tr.sentGB, sizeGB: tr.sizeGB, end: tr.end != null ? tr.end - S.t : null, drops: tr.drops } : null,
     srcEndTj: src.Tj,
   };
@@ -472,6 +582,10 @@ export function transferCandidates(S, sat, lead, belief) {
   const all = [];
   if (!lead) return { ok: [], all, reason: 'Nothing to move' };
   if (!sat.islOk) return { ok: [], all, reason: 'Crosslink terminal on this satellite has failed' };
+  // route over links whose terminals both work now: the link graph is
+  // rebuilt on a cadence, so after a terminal fails it can still list links
+  // through that satellite until the next rebuild
+  const adj = S.links.adj.map((es, u) => (S.sats[u].islOk ? es.filter((e) => S.sats[e.to].islOk) : []));
   for (const tgt of S.sats) {
     if (tgt.idx === sat.idx) continue;
     const rec = { target: tgt.idx, id: tgt.id, reasons: [] };
@@ -494,6 +608,16 @@ export function transferCandidates(S, sat, lead, belief) {
       total += u;
       if (w.crit >= lead.crit) committed += u;
     }
+    // and to workloads already on their way here, at the protection they
+    // will need here (not the protection they run with at the sender)
+    for (const tr of S.transfers) {
+      if (tr.to !== tgt.idx || (tr.state !== 'active' && tr.state !== 'stalled')) continue;
+      const w = S.wls.find((x) => x.id === tr.wid);
+      if (!w || w.host === tgt.idx) continue;
+      const u = inboundCU(S, tgt, w, fluxMax, tb) / tcap;
+      total += u;
+      if (w.crit >= lead.crit) committed += u;
+    }
     const after = committed + need;
     rec.need = need; rec.after = after; rec.afterAll = total + need; rec.flux = tgt.tm.flux; rec.fluxMax = fluxMax; rec.verif = v.key;
     if (after > 0.92) rec.reasons.push(`not enough spare capacity (${Math.round(after * 100)}% committed after move)`);
@@ -501,7 +625,7 @@ export function transferCandidates(S, sat, lead, belief) {
     if (tgt.tm.Tj > LIMITS.tSafe) rec.reasons.push(`running hot (${tgt.tm.Tj.toFixed(0)} °C)`);
     if (tgt.est && (tgt.est.degradedFlag || tgt.est.trend)) rec.reasons.push('degraded heat path');
     if (tgt.status === 'fault') rec.reasons.push('has its own open incident');
-    const route = rec.reasons.length ? null : widestPath(S.links.adj, sat.idx, tgt.idx, 3);
+    const route = rec.reasons.length ? null : widestPath(adj, sat.idx, tgt.idx, 3);
     if (!rec.reasons.length && !route) rec.reasons.push('no crosslink route now');
     rec.route = route;
     if (route) {

@@ -101,7 +101,7 @@ radiation rises            environment.js   solar particle event over the polar 
  -> utilization rises      physics.js       47% to 84%: the same results, computed twice
  -> power and heat rise    physics.js       213 W to 328 W, junction climbing
  -> maintenance flags it   maintenance.js   heat path identified at 3.1x datasheet, trip in minutes
- -> nodes are evaluated    decision.js      23 candidates, 8 pass capacity, energy, radiation, route
+ -> nodes are evaluated    decision.js      23 candidates, 11 pass capacity, energy, radiation, route
  -> options are simulated  decision.js      30-minute look-ahead per option, hard constraints, utility
  -> the workload moves     network.js       16 GB checkpoint over 2 laser hops, link drops on the way
  -> recovery is watched    vantage.js       closed when the junction is back under limits
@@ -122,18 +122,18 @@ radiation rises            environment.js   solar particle event over the polar 
 | `workloads.js` | 26 AI workloads as task streams with finite buffers; verification modes (none, ABFT checksums, duplicate and compare, triplicate and vote) with their compute cost and coverage. |
 | `state.js` | Builds the world as plain data, so a whole world can be `structuredClone`d. |
 | `physics.js` | Per-satellite compute, radiation upsets, power, two-node thermal network, battery, DVFS throttle, thermal and overcurrent trips, watchdog, undervoltage shed, aging. Truth mode and expected mode share one code path. |
-| `network.js` | Crosslink geometry, range-dependent data rate and drop hazard, widest-path routing, transfers that can stall and re-acquire. |
+| `network.js` | Crosslink geometry, range-dependent data rate and drop hazard, widest-path routing (the fewest hops among equally fast routes), transfers that can stall and re-acquire. |
 | `faults.js` | Fault catalog and injection onto the true state. Faults never notify the policy. |
 | `maintenance.js` | Recursive least squares on the junction heat balance, the growth rate of a heat path that keeps degrading, thermal and power prognosis along the real orbit, power and utilization residuals, known-answer tests. Sees telemetry only. |
 | `belief.js` | Datasheet + live estimates + learned corrections: the parameters Vantage plans with. |
 | `guard.js` | Radiation-aware computing: per workload, the cheapest verification that keeps escaped errors under tolerance at the measured flux, with hysteresis. |
-| `decision.js` | Option generation, 30-minute look-ahead rollouts, hard constraints, weighted utility (`PRIORITIES`), transfer margin, no-valid-action fallback, the written rationale. |
-| `vantage.js` | The Vantage policy: detection to incident, confirmation, diagnosis text from the numbers, decision, execution, monitoring, re-decision, closing with measured outcome against prediction. |
+| `decision.js` | Option generation, 30-minute look-ahead rollouts, hard constraints, weighted utility (`PRIORITIES`), transfer margin, no-valid-action fallback, the written rationale. A transfer already under way keeps its workload on the sender until it is expected to arrive, and its destination reserves capacity for it until then; routes use only working crosslink terminals. Each forecast gives `pHeld`, the probability that the action holds over its satellites and horizon. |
+| `vantage.js` | The Vantage policy: detection to incident, confirmation, diagnosis text from the numbers, decision, execution, monitoring, re-decision, closing with measured outcome against prediction. Plans awaiting operator approval carry a state revision and are planned again if anything changed first; approvals are logged with their time. Each executed action's forecast is observed over its own satellites and horizon. |
 | `baseline.js` | Conventional operations, built to be competent: fixed checksums, onboard FDIR load shed, a ground team acting at passes after review. Doctrines `ride-out` and `safe-payload`. |
-| `metrics.js` | Every reported outcome, counted from the physics: results correct and corrupted (ground truth), inputs lost, downtime, time over limit, trips, energy, transfers, health. |
+| `metrics.js` | Every reported outcome, counted from the physics: results correct and corrupted (ground truth), inputs lost, downtime, time over limit, trips, energy, transfers, health. Every input that arrives is delivered, still queued, or lost; nothing in the engine creates or destroys one (tested in every preset). A crash loses only an attempt in flight, and only once in a step however many shutdowns follow; verification rejects only results completed in the same step, and bad-weight output is counted after verification, once. Corrupted results are also counted per processor. |
 | `compare.js` | Three worlds in lockstep from one seed: Vantage, ride-out, payload-off. Every injection goes into all three. |
 | `scenarios.js` | `GUIDED` and nine `PRESETS`. A scenario is initial conditions plus injections: what happens to the constellation, never what anyone does about it. |
-| `incidents.js` | Incident record schema `vantage.incident/1`, lessons, similarity search, action statistics, the browser store (`localStorage` key `vantage.incidents.v1`). |
+| `incidents.js` | Incident record schema `vantage.incident/1` (with the executed option, any operator override, and each action's forecast and what its window showed), the calibration rule (`calibrationSample`), lessons from what was executed, similarity search, action statistics, the browser store (one `localStorage` key per record, `vantage.incident.v1:<id>`, so tabs never rewrite each other's records; a record refused by full storage is kept for the visit and saved with the next record that fits). |
 | `learning.js` | Sufficient statistics from records, conjugate posteriors (Gamma-Poisson upset rate, Beta spare start, log-mean reboot time, Gamma link drops), the hidden truth for scoring. |
 
 ## Using it
@@ -171,8 +171,9 @@ Identical seed, configuration and injections produce an identical run, bit for b
 every JavaScript engine. Every random draw in the physics is addressed by (seed,
 satellite, step, channel), so the Vantage world and the conventional worlds see the same
 particle hits at the same instants (common random numbers): the only difference between
-them is the operator. A user's injections are logged and replay exactly. `clone()`
-continues identically to the original. All of this is under test.
+them is the operator. A user's injections, setting changes and approvals are logged with their
+time, and injections replay exactly. `clone()` continues identically to the original.
+All of this is under test.
 
 Across engines it holds because the engine never calls a function whose result the
 language leaves to the engine. ECMAScript fixes `+`, `-`, `*`, `/` and `Math.sqrt` to the
@@ -233,9 +234,12 @@ scenario at 30x with time to spare.
   below), which needs about 8 minutes of computing data and restarts after a step change.
   The forecast assumes the growth continues at the measured rate, including while the
   processor is off.
-- With 90 episodes the crosslink posterior sits at 1.60x [1.04, 2.27] against a hidden
+- With 90 episodes the crosslink posterior sits at 1.75x [1.22, 2.37] against a hidden
   2.6x: the prior still holds it back. More episodes, or a weaker prior, close the gap.
 - The learning experiment's gains are real but mixed: fewer corrupted results and fewer
   failed actions with history, slightly more energy (verification rises sooner once the
   learned upset rate is higher) and no significant change in resolution rate. The page
   reports all of it.
+- Calibration is scored only on windows that end inside a one-hour episode, so the
+  98-minute power forecasts are never scored. Both arms forecast slightly cautiously
+  (93.7% and 95.1% held forecast, 96.8% held).

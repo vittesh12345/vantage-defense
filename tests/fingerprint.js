@@ -25,7 +25,7 @@ import * as dmath from '../sim/dmath.js';
    committed data/reliability-posterior.json. Any change to the engine's
    behaviour, or to that file, changes it: if the change is intended, put the
    new value here. */
-export const GOLDEN_GUIDED = '1238e99282f579ae';
+export const GOLDEN_GUIDED = '7ee923e52a7b4094';
 
 /* What fdlibm 5.3 compiled from C (with pow's original last step, as in
    sim/dmath.js) returns for mathArguments(name, MATH_N), hashed. */
