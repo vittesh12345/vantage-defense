@@ -193,9 +193,15 @@ export class Simulation {
     this.S.schedule.push({ t, type, sat, params });
     this.S.schedule.sort((a, b) => a.t - b.t);
   }
-  setPriorities(key) { this.S.priorities = key; }
-  setApproval(mode) { this.S.approval = mode; }
-  setLearned(learned) { this.S.learned = learned ? structuredClone(learned) : null; }
+  // a setting changed during a run changes what happens next, so it is
+  // logged with its time like any other user action
+  setPriorities(key) { this.S.priorities = key; this.logUser({ kind: 'priorities', value: key }); }
+  setApproval(mode) { this.S.approval = mode; this.logUser({ kind: 'approval', value: mode }); }
+  setLearned(learned, label = null) {
+    this.S.learned = learned ? structuredClone(learned) : null;
+    this.logUser({ kind: 'history', value: label });
+  }
+  logUser(entry) { (this.S.userLog || (this.S.userLog = [])).push({ t: this.S.t, ...entry }); }
 
   /* ---- copies ---- */
   clone() {

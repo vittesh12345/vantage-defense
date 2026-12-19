@@ -21,9 +21,10 @@ import { radiationAt, quietSpaceWeather } from '../sim/environment.js';
 import { R_EARTH } from '../sim/constants.js';
 import { LIMITS } from '../sim/hardware.js';
 import { statsOf, mergeStats, posterior, hiddenTruth } from '../sim/learning.js';
-import { toRecord, similar, actionStats, IncidentStore, SCHEMA } from '../sim/incidents.js';
+import { toRecord, similar, actionStats, IncidentStore, SCHEMA, calibrationSample } from '../sim/incidents.js';
 import { finalizeIncidents, approve } from '../sim/vantage.js';
-import { loseInFlight } from '../sim/physics.js';
+import { loseInFlight, protectionStep } from '../sim/physics.js';
+import { applyAction, rollout, transferCandidates } from '../sim/decision.js';
 import { heatPath } from '../sim/maintenance.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -343,6 +344,40 @@ test('browser store: tabs never overwrite each other, the cap holds, a refused w
   assert.deepEqual(q.all().map((r) => r.id), ['r001'], 'kept in memory for this visit');
 });
 
+test('browser store: the storage notice stays until every refused record is saved', () => {
+  const mk = (n, pad = '') => ({ schema: SCHEMA, id: `r${n}`, recordedAt: `2026-01-01T00:00:0${n}.000Z`, pad });
+  // storage that accepts writes up to a number of characters
+  const st = new MemStorage();
+  let room = 0;
+  const write = st.setItem.bind(st);
+  st.setItem = (k, v) => { if (String(v).length > room) throw new Error('QuotaExceededError'); room -= String(v).length; write(k, v); };
+  const store = new IncidentStore(st);
+  store.add(mk(1, 'x'.repeat(5000)));
+  assert.equal(store.failure, 'full');
+  // a smaller record fits; the large one still does not
+  room = 1000;
+  store.add(mk(2));
+  assert.equal(store.persistent, false, 'record 1 would still be lost on reload');
+  assert.equal(store.failure, 'full');
+  assert.deepEqual([...store.unsaved.keys()], ['r1'], 'the notice can say how many');
+  assert.deepEqual(new IncidentStore(st).all().map((r) => r.id), ['r2']);
+  assert.deepEqual(store.all().map((r) => r.id), ['r1', 'r2'], 'this visit keeps both');
+  // space frees up: the next record saves the one refused before
+  room = 1e6;
+  store.add(mk(3));
+  assert.equal(store.persistent, true);
+  assert.equal(store.failure, null);
+  assert.equal(store.unsaved.size, 0);
+  assert.deepEqual(new IncidentStore(st).all().map((r) => r.id), ['r1', 'r2', 'r3'], 'nothing recorded here was lost');
+  // clearing the history leaves nothing to lose
+  room = 0;
+  store.add(mk(4, 'x'.repeat(5000)));
+  assert.equal(store.persistent, false);
+  store.clear();
+  assert.equal(store.persistent, true);
+  assert.equal(store.failure, null);
+});
+
 test('approval: a plan made before the state changed is planned again, not executed stale', () => {
   // two faults confirmed in the same step: two decisions wait at once
   const sim = new Simulation(presetConfig('quiet', { approval: 'operator' }));
@@ -405,23 +440,85 @@ test('records follow what was executed: an operator override sets the scope, pre
   if (rec.state !== 'resolved') assert.ok(rec.lessons.some((l) => l.startsWith('Continuing was not enough')), 'the lesson is about the action taken');
 });
 
-test('calibration: a forecast is observed over its own workloads, satellites and horizon', () => {
+test('calibration: a forecast is observed over its own satellites and horizon', () => {
   const { sim } = run('guided', 2400);
   const inc = sim.S.incidents.find((i) => i.sat === GUIDED.focusSat);
   const a = inc.actions[inc.actions.length - 1];
   assert.equal(a.action, 'transfer');
   assert.equal(a.window.t1, a.t + 1800, 'the window is the forecast horizon from execution');
   assert.ok(a.window.sats.includes(inc.sat) && a.window.sats.includes(a.target), 'source and target are in the scope');
-  assert.ok(a.window.wids.length >= a.wids.length, 'every workload the forecast modelled, not only the moved one');
-  const cal = toRecord(inc, { source: 'test' }).outcome.calibration;
-  assert.deepEqual(Object.keys(cal).sort(), ['corruptWeighted', 'done', 'tripped', 'windowEnd']);
+  assert.ok(a.predicted.pHeld > 0 && a.predicted.pHeld <= a.predicted.pAction, 'pHeld is a probability, no higher than completing');
+  const rec = toRecord(inc, { source: 'test' });
+  const cal = rec.outcome.calibration;
+  assert.deepEqual(Object.keys(cal).sort(), ['corrupt', 'corruptWeighted', 'done', 'failed', 'observedAt', 'partial', 'tripped', 'windowEnd']);
+  assert.equal(cal.partial, null, 'observed when its horizon ended');
+  assert.ok(cal.observedAt >= cal.windowEnd);
   assert.equal(cal.done, true);
   assert.equal(cal.tripped, false);
-  // a window the run ends inside is not scored
+  const last = rec.actions[rec.actions.length - 1];
+  assert.deepEqual(last.calibration, cal, 'the outcome repeats the last action\'s observation');
+  assert.ok(Math.abs(last.predicted.pHeld - a.predicted.pHeld) < 1e-3, 'and the record keeps the forecast it is scored against');
+  // the observation counts corrupted results per processor in the set, as
+  // the forecast does: here they are exactly the workloads' own counts
+  const per = a.window.sats.reduce((n, i) => n + sim.S.sats[i].counters.corrupted.reduce((x, y) => x + y, 0), 0);
+  const byWl = sim.S.wls.reduce((n, w) => n + w.corrupt, 0);
+  assert.ok(per <= byWl + 1e-9, 'a processor counts only what it delivered');
+
+  // the run ends inside the window: observed as it stands and marked
+  // partial; nothing had failed, so it cannot be judged and is left out
   const short = run('guided', a.t + 600).sim;
   finalizeIncidents(short.S, short.ctx);
-  const sInc = short.S.incidents.find((i) => i.sat === GUIDED.focusSat);
-  assert.equal(toRecord(sInc, { source: 'test' }).outcome.calibration, null, 'incomplete observation left out');
+  const sRec = toRecord(short.S.incidents.find((i) => i.sat === GUIDED.focusSat), { source: 'test' });
+  const sCal = sRec.outcome.calibration;
+  assert.equal(sCal.partial, 'run-end');
+  assert.equal(sCal.observedAt, a.t + 600);
+  assert.equal(calibrationSample(sRec.actions[sRec.actions.length - 1]), null, 'an unfinished window that has not failed is not scored');
+  // a full window is scored on exactly the forecast event
+  assert.deepEqual(calibrationSample(last), { p: last.predicted.pHeld, held: cal.done && !cal.tripped && cal.corrupt < 0.5 });
+});
+
+test('calibration: an overtaken window still counts once its event has failed', () => {
+  // the spare fails to start and Vantage acts again within the horizon
+  const { sim } = run('spare', 4400);
+  finalizeIncidents(sim.S, sim.ctx);
+  const inc = sim.S.incidents.find((i) => i.actions.some((a) => a.action === 'backup'));
+  const rec = toRecord(inc, { source: 'test' });
+  const [spare, next] = rec.actions;
+  assert.equal(spare.action, 'backup');
+  assert.equal(spare.status, 'failed');
+  assert.ok(next.t < spare.calibration.windowEnd, 'the next action came inside the spare\'s horizon');
+  assert.equal(spare.calibration.partial, 'superseded');
+  assert.equal(spare.calibration.failed, true);
+  assert.ok(spare.calibration.windowEnd <= sim.S.t, 'its horizon ended inside the run');
+  assert.deepEqual(calibrationSample(spare, sim.S.t), { p: spare.predicted.pHeld, held: false }, 'a known failure stays in the sample');
+  // the run ends inside the last window: left out, whatever happened in it
+  const lastAct = rec.actions[rec.actions.length - 1];
+  assert.equal(lastAct.calibration.partial, 'run-end');
+  assert.equal(calibrationSample(lastAct, sim.S.t), null);
+  // a window whose horizon had ended when the next action came is complete
+  const done = rec.actions.find((a, j) => j > 0 && a.calibration && a.calibration.partial === null && rec.actions[j + 1]);
+  assert.ok(done, 'a complete window followed by another action');
+  assert.ok(rec.actions[rec.actions.indexOf(done) + 1].t >= done.calibration.windowEnd);
+});
+
+test('calibration: the scored event is the one pHeld forecasts', () => {
+  const act = (cal, predicted = { pHeld: 0.9 }) => ({ predicted, calibration: { partial: null, done: true, failed: false, tripped: false, corrupt: 0, corruptWeighted: 0, ...cal } });
+  assert.deepEqual(calibrationSample(act({})), { p: 0.9, held: true });
+  // a single low-priority corrupted result weighs 0.2, but it was delivered
+  assert.deepEqual(calibrationSample(act({ corrupt: 1, corruptWeighted: 0.2 })), { p: 0.9, held: false });
+  assert.deepEqual(calibrationSample(act({ tripped: true })), { p: 0.9, held: false });
+  assert.deepEqual(calibrationSample(act({ done: false })), { p: 0.9, held: false }, 'not completed inside the horizon');
+  // overtaken by a later action: a failure counts, anything else cannot be judged
+  assert.equal(calibrationSample(act({ partial: 'superseded', done: false })), null, 'nothing had failed: cannot be judged');
+  assert.deepEqual(calibrationSample(act({ partial: 'superseded', done: false, failed: true, windowEnd: 3000 }), 3600), { p: 0.9, held: false });
+  // the run ends inside the window: never scored, failed or not, so that
+  // failures (which show early) are not kept while successes are dropped
+  assert.equal(calibrationSample(act({ partial: 'run-end', tripped: true })), null);
+  assert.equal(calibrationSample(act({ partial: 'superseded', failed: true, windowEnd: 4200 }), 3600), null, 'its horizon was past the end of the run');
+  assert.equal(calibrationSample(act({ windowEnd: 3600 }), 3600)?.held, true, 'a window that ends with the run is complete');
+  // still open, or a record made before pHeld existed
+  assert.equal(calibrationSample({ predicted: { pHeld: 0.9 }, calibration: null }), null);
+  assert.equal(calibrationSample(act({}, { reliability: 0.9 })), null);
 });
 
 test('a crash loses only an attempt in flight, never an input still waiting', () => {
@@ -430,7 +527,122 @@ test('a crash loses only an attempt in flight, never an input still waiting', ()
   assert.deepEqual(waiting, { alloc: 0, backlog: 3, lost: 0 });
   const busy = { alloc: 4.2, backlog: 3, lost: 0 };
   assert.equal(loseInFlight(busy), 1);
-  assert.deepEqual(busy, { alloc: 4.2, backlog: 2, lost: 1 });
+  assert.deepEqual(busy, { alloc: 4.2, backlog: 2, lost: 1, flightLost: true });
+  // a second shutdown in the same step finds nothing left in flight
+  assert.equal(loseInFlight(busy), 0);
+  assert.deepEqual(busy, { alloc: 4.2, backlog: 2, lost: 1, flightLost: true });
+});
+
+test('a thermal trip and safe mode in the same step lose one attempt, not two', () => {
+  const sim = new Simulation(presetConfig('quiet', { seed: 7 }));
+  sim.runUntil(600);
+  const S = sim.S;
+  const sat = S.sats.find((s) => s.mode === 'primary' && S.wls.some((w) => w.host === s.idx && w.state === 'run' && w.alloc > 0));
+  assert.ok(sat, 'a processor with an attempt in flight');
+  const busy = S.wls.filter((w) => w.host === sat.idx && w.state === 'run' && w.alloc > 0);
+  // two more inputs have arrived and wait in each queue
+  for (const w of busy) { w.arrived += 2; w.backlog += 2; }
+  const before = busy.map((w) => ({ lost: w.lost, backlog: w.backlog }));
+  sat.Tj = LIMITS.tTrip; // the processor overheats in this step
+  protectionStep(sim.ctx, sat, sat.P, S.wls);
+  assert.equal(sat.mode, 'tripped');
+  applyAction(S, sim.ctx, sat, { action: 'safe-mode' }); // and is put in safe mode in the same step
+  busy.forEach((w, j) => {
+    const l = Math.min(1, before[j].backlog);
+    assert.ok(Math.abs(w.lost - before[j].lost - l) < 1e-12, `${w.id} lost one attempt`);
+    assert.ok(Math.abs(before[j].backlog - w.backlog - l) < 1e-12, `${w.id} keeps the rest of its queue`);
+  });
+  // the next step starts a fresh attempt that can be lost again
+  sim.step();
+  assert.ok(busy.every((w) => !w.flightLost), 'the marker is per step');
+});
+
+test('operator decisions and setting changes are logged with their time', () => {
+  // approve an option by its action, or the recommendation
+  const pick = (action) => {
+    const sim = new Simulation(presetConfig('guided', { approval: 'operator' }));
+    let inc = null;
+    while (sim.S.t < 2400 && !inc) { sim.step(); inc = sim.S.incidents.find((i) => i.state === 'awaiting-approval'); }
+    const { options, selected } = inc.pending.decision;
+    const idx = action ? options.findIndex((o) => o.action === action) : options.indexOf(selected);
+    assert.equal(approve(sim.S, sim.ctx, inc.id, idx), true);
+    return { sim, inc, idx, action: options[idx].action };
+  };
+  const a = pick('continue');
+  assert.deepEqual(a.sim.S.userLog[a.sim.S.userLog.length - 1], { kind: 'approve', t: a.sim.S.t, incident: a.inc.id, index: a.idx, action: 'continue' });
+  // the same seed and settings, a different choice: a different log, so
+  // Mission Control records the two runs' incidents under different ids
+  const b = pick(null);
+  assert.notEqual(b.action, 'continue', 'Vantage recommends acting');
+  assert.notDeepEqual(a.sim.S.userLog, b.sim.S.userLog);
+  const t = a.sim.S.t;
+  a.sim.setPriorities('mission');
+  a.sim.setApproval('auto');
+  a.sim.setLearned(null, 'off');
+  assert.deepEqual(a.sim.S.userLog.slice(-3), [
+    { t, kind: 'priorities', value: 'mission' },
+    { t, kind: 'approval', value: 'auto' },
+    { t, kind: 'history', value: 'off' },
+  ]);
+});
+
+test('routes avoid a failed crosslink terminal before the link graph is rebuilt', () => {
+  const sim = new Simulation(presetConfig('quiet', { seed: 7 }));
+  sim.runUntil(600);
+  const S = sim.S, sat = S.sats[1];
+  const lead = S.wls.find((w) => w.host === 1 && w.state === 'run');
+  const before = transferCandidates(S, sat, lead, true);
+  const relayed = before.ok.find((r) => r.route.path.length >= 3);
+  assert.ok(relayed, 'a route through a relay');
+  const relay = relayed.route.path[1];
+  sim.inject('isl', relay);
+  assert.ok(S.links.adj[relay].length > 0, 'the graph still lists the relay\'s links until the next rebuild');
+  const after = transferCandidates(S, sat, lead, true);
+  assert.ok(after.ok.length > 0, 'other routes remain');
+  for (const r of after.all) if (r.route) assert.ok(!r.route.path.includes(relay), `no route through ${relay}`);
+});
+
+test('a forecast keeps a moving workload on its sender until its transfer completes', () => {
+  const setup = () => {
+    const sim = new Simulation(presetConfig('guided'));
+    let tr = null;
+    while (sim.S.t < 2400 && !tr) { sim.step(); tr = sim.S.transfers.find((x) => x.state === 'active'); }
+    return { sim, tr, w: sim.S.wls.find((x) => x.id === tr.wid) };
+  };
+  // the same forecast with the transfer under way, as if the workload were
+  // staying where it is, and as if it had already arrived
+  const variants = ({ tr, w }, f) => {
+    const out = { pending: f() };
+    const state = tr.state, host = w.host;
+    tr.state = 'done'; out.staying = f();
+    w.host = tr.to; out.arrived = f();
+    w.host = host; tr.state = state;
+    return out;
+  };
+  const x = setup();
+  x.sim.step(); x.sim.step(); // a little way into the transfer
+  const S = x.sim.S;
+  const snd = variants(x, () => rollout(S, x.tr.from, { action: 'continue' }));
+  assert.ok(snd.arrived.tasks.arrived < snd.pending.tasks.arrived && snd.pending.tasks.arrived < snd.staying.tasks.arrived,
+    'the sender serves the workload until it is expected to arrive, not for the whole window and not for none of it');
+  // its destination reserves capacity for it until then
+  const dst = variants(x, () => rollout(S, x.tr.to, { action: 'continue' }, { horizon: 60 }));
+  assert.ok(dst.pending.loadMax > dst.staying.loadMax + 0.1, 'capacity is reserved for the workload on its way');
+
+  // a transfer stalled on a failed relay terminal is not counted on: the
+  // sender keeps the workload and its heat, and the reservation lapses when
+  // the transfer would be aborted
+  const y = setup();
+  y.sim.inject('isl', y.tr.path[1]);
+  y.sim.step();
+  assert.equal(y.tr.state, 'stalled');
+  const Sy = y.sim.S;
+  const st = variants(y, () => rollout(Sy, y.tr.from, { action: 'continue' }));
+  assert.equal(st.pending.tasks.arrived, st.staying.tasks.arrived, 'the workload stays on the sender all window');
+  assert.ok(st.pending.peakTj >= st.staying.peakTj, 'with its heat');
+  assert.ok(st.pending.peakTj > st.arrived.peakTj + 1, 'which moving it at once would have hidden');
+  const sd = variants(y, () => rollout(Sy, y.tr.to, { action: 'continue' }));
+  assert.equal(sd.pending.loadMax, sd.staying.loadMax, 'nothing is still reserved once the transfer would be aborted');
 });
 
 test('learning: sufficient statistics add up, and the posterior recovers the hidden truth', () => {

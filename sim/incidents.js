@@ -107,7 +107,12 @@ export function toRecord(inc, meta = {}) {
       override: d.override || null,
       options: opts(d),
     })),
-    actions: inc.actions.map((a) => ({ t: a.t, action: a.action, label: a.label, target: a.target != null ? satName(a.target) : null, wids: a.wids || [], status: a.status, doneAt: a.doneAt, failReason: a.failReason, ...(a.interrupted ? { interrupted: true } : {}) })),
+    actions: inc.actions.map((a) => ({
+      t: a.t, action: a.action, label: a.label, target: a.target != null ? satName(a.target) : null, wids: a.wids || [], status: a.status, doneAt: a.doneAt, failReason: a.failReason, ...(a.interrupted ? { interrupted: true } : {}),
+      // the forecast this action was executed on, and what its window showed
+      predicted: a.predicted ? { pHeld: r3(a.predicted.pHeld), reliability: r3(a.predicted.reliability) } : null,
+      calibration: actionCalibration(a),
+    })),
     outcome: inc.outcome ? {
       success: inc.outcome.success, recoverySec: inc.outcome.recoverySec, peakTj: r1(inc.outcome.peakTj), tripped: inc.outcome.tripped,
       focusLost: r1(inc.outcome.focus && inc.outcome.focus.lost), focusCorrupt: r1(inc.outcome.focus && inc.outcome.focus.corrupt),
@@ -125,13 +130,51 @@ export function toRecord(inc, meta = {}) {
   };
 }
 
-/* The executed action's forecast, observed over its own workloads,
-   satellites and horizon (see the calibration windows in vantage.js).
-   null while that window is still open or if a later action overtook it. */
-function calibration(inc) {
-  const a = inc.actions[inc.actions.length - 1];
+/* An action's forecast, observed over its own satellites and horizon (see
+   the calibration windows in vantage.js); null while that window is still
+   open. partial says why a window ended before its horizon:
+   'superseded' (a later action for the incident overtook it) or 'run-end'.
+   corrupt counts the corrupted results the forecast's processors delivered
+   in the window, the quantity pHeld forecasts; corruptWeighted weighs them
+   by criticality, as the decision utility does. */
+function actionCalibration(a) {
   const o = a && a.window && a.window.obs;
-  return o ? { windowEnd: a.window.t1, done: o.done, tripped: o.tripped, corruptWeighted: r3(o.corruptW) } : null;
+  return o ? {
+    windowEnd: a.window.t1, observedAt: o.t, partial: o.partial,
+    done: o.done, failed: o.failed, tripped: o.tripped, corrupt: r3(o.corrupt), corruptWeighted: r3(o.corruptW),
+  } : null;
+}
+
+/* One calibration sample from a recorded action: the forecast pHeld and
+   whether that event held, or null when the window cannot be judged.
+   - Still open: not judged.
+   - The run ends inside the window (runEnd, when the caller knows it, also
+     catches windows a later action overtook first): whether the event
+     would have held is not observed. When a run ends does not depend on
+     what happens in the window, so leaving out every such window, failed
+     or not, keeps the sample fair. Keeping only the ones that had already
+     failed would not: a failure shows early (a spare that does not start),
+     a success only at the end of the window.
+   - A later action overtook it: a failure (the action failed, a processor
+     tripped, a corrupted result was delivered) is what usually prompts the
+     next action, so a window that had already failed counts as not held;
+     leaving it out would hide failures. One overtaken before anything
+     failed cannot be judged.
+   The engine counts work in fractions of a result, so "no corrupted
+   result" is a count under half a result. */
+export function calibrationSample(a, runEnd = Infinity) {
+  const cal = a && a.calibration, p = a && a.predicted && a.predicted.pHeld;
+  if (!cal || p == null) return null;
+  if (cal.partial === 'run-end' || cal.windowEnd > runEnd) return null;
+  const broken = cal.failed || cal.tripped || cal.corrupt >= 0.5;
+  if (cal.partial && !broken) return null;
+  return { p, held: cal.done && !broken };
+}
+
+/* The incident's last executed action, the one its outcome is measured
+   against. Earlier actions keep their own calibration in actions[]. */
+function calibration(inc) {
+  return actionCalibration(inc.actions[inc.actions.length - 1]);
 }
 
 function precursorText(p) {
@@ -260,18 +303,10 @@ export class IncidentStore {
   add(rec) {
     if (this.records.some((r) => r.id === rec.id)) return;
     if (this.storage) {
-      try {
-        this.storage.setItem(STORE_PREFIX + rec.id, JSON.stringify(rec));
-        this.persistent = true;
-        this.failure = null;
-        this.trim();
-      } catch {
-        // quota exceeded, or the browser refused the write: keep the record
-        // for this visit, and say so (Mission Control shows the notice)
-        this.persistent = false;
-        this.failure = 'full';
-        this.unsaved.set(rec.id, rec);
-      }
+      // the new record joins any that storage refused before, and all of
+      // them are tried again: an earlier one may fit now
+      this.unsaved.set(rec.id, rec);
+      this.flush();
       this.load();
     }
     if (!this.records.some((r) => r.id === rec.id)) {
@@ -279,6 +314,23 @@ export class IncidentStore {
       this.records.sort(byAge);
       if (this.records.length > STORE_CAP) this.records.splice(0, this.records.length - STORE_CAP);
     }
+  }
+  /* Write the records storage has not accepted yet, oldest first. While any
+     is still refused (quota exceeded, or the browser refused the write) the
+     store is not persistent: those records would be lost on reload, so
+     Mission Control keeps its notice up and gives their number. */
+  flush() {
+    let wrote = false;
+    for (const r of [...this.unsaved.values()].sort(byAge)) {
+      try {
+        this.storage.setItem(STORE_PREFIX + r.id, JSON.stringify(r));
+        this.unsaved.delete(r.id);
+        wrote = true;
+      } catch { /* kept for this visit, tried again with the next record */ }
+    }
+    this.persistent = this.unsaved.size === 0;
+    this.failure = this.persistent ? null : 'full';
+    if (wrote) { try { this.trim(); } catch { /* the cap applies on the next write */ } }
   }
   /* Remove the oldest stored records beyond the cap. */
   trim() {
@@ -291,6 +343,9 @@ export class IncidentStore {
     this.records = [];
     this.unsaved.clear();
     if (!this.storage) return;
+    // nothing refused is left to lose
+    this.persistent = true;
+    this.failure = null;
     try { for (const k of this.keys()) this.storage.removeItem(k); } catch { /* nothing stored */ }
   }
   all() { return this.records.slice(); }

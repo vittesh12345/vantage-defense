@@ -31,14 +31,27 @@ export const COMPUTING = new Set(['primary', 'backup']);
 /* Modes in which the processor rail is unpowered. Removing power clears a
    latch-up, so no latch-up current can flow in these. */
 export const RAIL_OFF = new Set(['off', 'tripped', 'power-cycle']);
+const NO_RESERVATIONS = Object.freeze([]);
+
+/* A corrupted result reaches users: counted on the workload, and on the
+   processor that produced it by the workload's criticality, so a forecast
+   over a set of satellites can be observed over those satellites whichever
+   workloads come and go during its window. */
+function deliverCorrupt(sat, w, n) {
+  w.corrupt += n;
+  sat.counters.corrupted[w.crit] += n;
+}
 
 /* A crash loses the input being processed, if there is one: it leaves the
    buffer and is counted as lost, so every input is counted exactly once
    (arrived = delivered + still buffered + lost). Only a workload that was
    given processor time this step has an attempt in flight; an input still
-   waiting in its queue survives the crash. */
+   waiting in its queue survives the crash. An attempt is lost once: a
+   second shutdown in the same step (a thermal trip, then safe mode) finds
+   nothing left in flight. */
 export function loseInFlight(w) {
-  if (!(w.alloc > 0)) return 0;
+  if (!(w.alloc > 0) || w.flightLost) return 0;
+  w.flightLost = true;
   const l = Math.min(1, Math.max(0, w.backlog));
   w.lost += l;
   w.backlog -= l;
@@ -134,8 +147,9 @@ export function computeStep(ctx, sat, P, wls) {
   const ucap = utilCap(sat);
   let util = 0;
   // alloc: processor time this step; stepDone: attempts completed this step,
-  // the only results verification can still reject
-  for (const w of hosted) { w.alloc = 0; w.stepDone = 0; }
+  // the only results verification can still reject; flightLost: this step's
+  // attempt has already been lost to a crash
+  for (const w of hosted) { w.alloc = 0; w.stepDone = 0; w.flightLost = false; }
 
   if (C > 0) {
     const phantom = sat.runawayU * C;
@@ -148,16 +162,27 @@ export function computeStep(ctx, sat, P, wls) {
       want.set(w, cu);
       demand += cu;
     }
+    // forecasts only (see rollout): capacity reserved for workloads on their
+    // way here, claimed at their criticality like running work. It draws
+    // power and heats the processor, but holds no data yet, so radiation
+    // upsets are shared out over the work actually running (utilWork).
+    const reserved = sat.reserved || NO_RESERVATIONS;
+    for (const r of reserved) demand += r.cu;
     util = Math.min(ucap, demand / C);
     let avail = Math.max(0, util * C - Math.min(phantom, util * C));
+    let resGranted = 0;
     for (const crit of [3, 2, 1]) {
       const group = running.filter((w) => w.crit === crit);
-      const gDemand = group.reduce((s, w) => s + want.get(w), 0);
+      let gDemand = group.reduce((s, w) => s + want.get(w), 0), gRes = 0;
+      for (const r of reserved) if (r.crit === crit) gRes += r.cu;
+      gDemand += gRes;
       if (gDemand <= 0) continue;
       const f = Math.min(1, avail / gDemand);
       for (const w of group) w.alloc = want.get(w) * f;
+      resGranted += gRes * f;
       avail -= gDemand * f;
     }
+    const utilWork = util - resGranted / C;
     for (const w of running) {
       const ov = VERIF[w.verif].overhead;
       const done = Math.min(w.backlog, w.alloc * dt / (w.taskWork * ov));
@@ -176,7 +201,7 @@ export function computeStep(ctx, sat, P, wls) {
     // radiation upsets
     const totalAlloc = running.reduce((s, w) => s + w.alloc, 0);
     if (ctx.expected) {
-      const sdc = upsetMean * P.fSdc * util;
+      const sdc = upsetMean * P.fSdc * utilWork;
       if (totalAlloc > 0) {
         for (const w of running) {
           const share = w.alloc / totalAlloc;
@@ -193,7 +218,7 @@ export function computeStep(ctx, sat, P, wls) {
           }
           // an escaped upset corrupts a result, unless bad weights already
           // corrupt every result (counted below, once)
-          if (!w.weightsBad) w.corrupt += e * (1 - cov);
+          if (!w.weightsBad) deliverCorrupt(sat, w, e * (1 - cov));
         }
       }
       sat.hSefi = (sat.hSefi || 0) + upsetMean * P.fSefi;
@@ -209,7 +234,7 @@ export function computeStep(ctx, sat, P, wls) {
           sat.modeUntil = ctx.t + P.rebootSec;
           ctx.emit('compute:sefi', sat, { rebootSec: P.rebootSec });
           break;
-        } else if (uk < P.fSefi + P.fSdc * util && totalAlloc > 0) {
+        } else if (uk < P.fSefi + P.fSdc * utilWork && totalAlloc > 0) {
           // silent data corruption in an active computation
           const ut = rand(ctx.seed, sat.idx, ctx.k, CH.UPSET_TARGET * 1000 + j) * totalAlloc;
           let acc = 0, w = running[running.length - 1];
@@ -228,7 +253,7 @@ export function computeStep(ctx, sat, P, wls) {
             }
             ctx.emit('compute:sdc-caught', sat, { wid: w.id, verif: w.verif });
           } else {
-            if (!w.weightsBad) w.corrupt += 1; // bad weights: counted below, once
+            if (!w.weightsBad) deliverCorrupt(sat, w, 1); // bad weights: counted below, once
             sat.counters.sdcEscaped += 1;
             ctx.emit('compute:sdc-escaped', sat, { wid: w.id, verif: w.verif });
           }
@@ -238,7 +263,7 @@ export function computeStep(ctx, sat, P, wls) {
     // weights known to be bad corrupt every result that passes verification
     // (common-mode: redundancy cannot see it). Credited after rejections, so
     // a rejected attempt is not counted, and only once per result.
-    for (const w of running) if (w.weightsBad) w.corrupt += w.stepDone;
+    for (const w of running) if (w.weightsBad) deliverCorrupt(sat, w, w.stepDone);
   }
 
   // buffer overflow: the oldest input is dropped
