@@ -68,10 +68,10 @@ onset; no false trend in 1,876 satellite-hours of healthy fleets or on 16 inject
 
 In the `spare` preset (heat path degrading at a hidden 0.6 per hour, crosslink terminal
 dead, spare failed in storage), over one orbit: growth found at T+09:30 (0.57 per hour),
-the spare tried and failed, utilization capped at 16% and then 15%, protective safe mode
-with no valid option at T+88:30, escalation. 0 s above the 85 °C operating limit, peak
-76.6 °C. Before the growth term the same preset spent 20 minutes above the limit, and over
-three orbits it cycled through five incidents.
+utilization capped at 17%, the spare tried and failed, utilization capped at 15%,
+protective safe mode with no valid option at T+88:30, escalation. 0 s above the 85 °C
+operating limit, peak 75.6 °C. Before the growth term the same preset spent 20 minutes
+above the limit, and over three orbits it cycled through five incidents.
 
 ## One step
 
@@ -114,6 +114,7 @@ radiation rises            environment.js   solar particle event over the polar 
 | File | Responsibility |
 |---|---|
 | `rng.js` | Counter-based generator `rand(seed, a, b, c)` for physics draws, mulberry32 for setup. No `Math.random()` anywhere. |
+| `dmath.js` | `exp`, `log`, `log10`, `pow`, `sin`, `cos`, `sinCos`, `asin`, `acos`, `atan`, `atan2`, `hypot` that return the same bits in every JavaScript engine: a port of fdlibm 5.3 built from exactly rounded operations. Nothing else in `sim/` calls the engine's own versions (tested). |
 | `constants.js` | Physical constants (SI unless named). |
 | `orbit.js` | Circular Kepler orbits with J2 nodal drift, rotating Earth, solar ephemeris, cylindrical eclipse, line of sight, ground-station passes. Walker 24/3/1 at 650 km, 53°. |
 | `environment.js` | Radiation flux index: galactic cosmic rays by geomagnetic latitude, the South Atlantic Anomaly, solar particle events with a moving cutoff latitude. Parametric, not AE9/AP9. |
@@ -166,23 +167,37 @@ restart, and protective safe mode, which is used only when nothing else is valid
 
 ## Determinism
 
-Identical seed, configuration and injections produce an identical run, bit for bit, on a
-given JavaScript engine. Every
-random draw in the physics is addressed by (seed, satellite, step, channel), so the
-Vantage world and the conventional worlds see the same particle hits at the same instants
-(common random numbers): the only difference between them is the operator. A user's
-injections, setting changes and approvals are logged with their time, and injections replay
-exactly. `clone()` continues identically to the original.
-All of this is under test.
+Identical seed, configuration and injections produce an identical run, bit for bit, in
+every JavaScript engine. Every random draw in the physics is addressed by (seed,
+satellite, step, channel), so the Vantage world and the conventional worlds see the same
+particle hits at the same instants (common random numbers): the only difference between
+them is the operator. A user's injections, setting changes and approvals are logged with
+their time, and injections replay exactly. `clone()` continues identically to the
+original. All of this is under test.
 
-Across engines the guarantee does not hold. Node 22 (V8 12.4) and Chromium 158 return
-different last bits for most transcendental functions (`Math.pow`, `exp`, `log`, `sin`,
-`cos`, `atan2`, even `x ** 4`; `sqrt` and `hypot` agree). Temperatures differ by about
-1e-14 after the first step and the look-ahead amplifies it: in the guided scenario Node
-scores every option about 2.5 points higher than Chromium (the chosen transfer 81.6
-against 79.0). The decision, its timing and every reported result are the same. Safari
-and Firefox use other math libraries and can differ the same way; computing these
-functions in the engine from basic arithmetic would remove the difference.
+Across engines it holds because the engine never calls a function whose result the
+language leaves to the engine. ECMAScript fixes `+`, `-`, `*`, `/` and `Math.sqrt` to the
+last bit, but not `Math.exp`, `Math.log`, `Math.pow`, `**`, `Math.sin`, `Math.cos`,
+`Math.atan2`, `Math.asin`, `Math.acos` or `Math.hypot`, and engines differ there. On
+20,000 test arguments per function, Chromium 158 disagrees with Node 22 in the last bit of
+some results of every one of those but `Math.hypot`, and WebKit 26.6 in every one. Before
+`dmath.js` that was enough to change the guided decision: the forecast transfer to SAT-15
+failed in Node and Firefox and completed in Chromium and WebKit, which moved every
+utility (the chosen transfer showed 81.8 in one pair of engines and 79.0 in the other).
+The function that decided it was `Math.cos`: in Chromium, replacing that one alone gives
+Node's decision to the last bit. `sim/` takes those functions from `dmath.js`, and a test
+fails if the engine's own versions, or `**`, appear anywhere else in `sim/`. Integer
+powers are written as products, a fourth root as two square roots.
+
+Two fingerprints pin this down (`tests/fingerprint.js`). The math fingerprint hashes what
+`dmath.js` returns for 20,000 arguments per function, and equals what fdlibm compiled from
+C returns. The guided run's fingerprint hashes every number in the final state of all
+three worlds (by its 64-bit pattern), their metrics and every event, over one orbit, and
+is pinned to a golden value. `tests/cross-engine.cjs` computes both, and a fingerprint of
+every preset, in Node and in Chromium, Firefox and WebKit through Playwright, and fails on
+any difference; all four compute the same values. A change that is meant to change
+behaviour changes the golden value: the failing test prints the new one to put in
+`tests/fingerprint.js`.
 
 ## Data and tools
 
@@ -200,15 +215,19 @@ without history, on identical seeds). Every record carries `simulated: true`.
 ## Tests
 
 ```bash
-node --test tests/*.test.mjs     # engine: 25 tests, about 8 s
+node --test tests/*.test.mjs     # engine and math library: 38 tests, about 10 s
+node tests/cross-engine.cjs      # the same runs in Node, Chromium, Firefox and WebKit (Playwright)
 node tests/acceptance.cjs        # the site end to end in a headless browser (Playwright)
 ```
 
 ## Performance
 
-About 0.26 ms per step for the 24-satellite world in Node 22 on a cloud container: one
-full orbit (1,172 steps) in about 0.3 s, the three-world comparison in about 0.45 s. The
-browser runs the guided scenario at 30x with time to spare.
+About 0.22 ms per step for the 24-satellite world in Node 22 on a cloud container: one
+full orbit (1,173 steps) in about 0.26 s, the three-world comparison in about 0.44 s. The
+deterministic math costs nothing overall: the orbit code takes sine and cosine from one
+argument reduction (`sinCos`) and computes the inclination's once per orbit, which saves
+more than fdlibm costs over the engine's own functions. The browser runs the guided
+scenario at 30x with time to spare.
 
 ## Known limits
 

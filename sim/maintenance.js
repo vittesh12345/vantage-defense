@@ -28,6 +28,7 @@ import { LIMITS, ENV_LOAD } from './hardware.js';
 import { eciAt, eciToEcef, earthAngle, isSunlit } from './orbit.js';
 import { SIGMA_SB, KELVIN } from './constants.js';
 import { VERIF } from './workloads.js';
+import { exp, log, hypot } from './dmath.js';
 
 const WIN = 12;          // samples in the derivative window (60 s at dt = 5 s)
 const LAMBDA = 0.995;    // RLS forgetting factor
@@ -126,7 +127,7 @@ function fitTrend(pts, prev, t) {
   const f1 = ols(pts, 0, h), f2 = ols(pts, h, n);
   // a level step (a fault that just appeared) puts the whole rise in one half
   // of the window; a path that keeps degrading rises at one rate in both
-  const steady = f1.b > 0 && f2.b > 0 && Math.abs(f1.b - f2.b) <= 3 * Math.hypot(f1.se, f2.se) + 0.5 * f.b;
+  const steady = f1.b > 0 && f2.b > 0 && Math.abs(f1.b - f2.b) <= 3 * hypot(f1.se, f2.se) + 0.5 * f.b;
   const zMin = prev ? 1.5 : 3;
   if (!steady || f.b < (prev ? TREND_MIN / 2 : TREND_MIN) || f.b - zMin * f.se <= 0) return null;
   return { rate: f.b, se: f.se, tm: f.tm, lm: f.lm, sxx: f.sxx, s: f.s, n, since: prev ? prev.since : t };
@@ -145,7 +146,7 @@ function closeTrendBlock(e, t) {
   const k = e.trBlk;
   const had = !!e.trend;
   if (k.n >= 3) {
-    const b = { t: k.st / k.n, l: Math.log(k.sy / k.sz) };
+    const b = { t: k.st / k.n, l: log(k.sy / k.sz) };
     const w = e.trWin;
     if (e.trSkip > 0) e.trSkip -= 1;
     else if (w.length >= 4 && Math.abs(b.l - w[w.length - 1].l) > Math.max(0.05, 6 * blockNoise(w))) {
@@ -179,8 +180,9 @@ export function heatPath(sat, t) {
   if (!e) return { R: sat.D.Rjp, sig: sat.D.Rjp * 0.3, rate: 0, se: 0 };
   const tr = e.trend;
   if (!tr) return { R: e.Rjp, sig: e.RjpSig, rate: 0, se: 0 };
-  const R = Math.exp(tr.lm + tr.rate * (t - tr.tm));
-  const rel = tr.s * Math.sqrt(1 / tr.n + (t - tr.tm) ** 2 / tr.sxx);
+  const d = t - tr.tm;
+  const R = exp(tr.lm + tr.rate * d);
+  const rel = tr.s * Math.sqrt(1 / tr.n + d * d / tr.sxx);
   return { R, sig: R * (rel + 0.02), rate: tr.rate, se: tr.se };
 }
 
@@ -201,10 +203,10 @@ export function thermalPrognosis(S, sat, opts = {}) {
   for (let s = h; s <= horizon; s += h) {
     eciAt(sat.el, S.t + s, r);
     const lit = isSunlit(r, S.sun);
-    const flow = (Tj - Tp) / (R * Math.exp(rate * (s - h)));
+    const flow = (Tj - Tp) / (R * exp(rate * (s - h)));
     Tj += h / D.Cj * (pProc - flow);
     const TpK = Tp + KELVIN;
-    Tp += h / D.Cp * (flow + D.busW + env(lit) - D.eps * SIGMA_SB * D.radArea * TpK ** 4);
+    Tp += h / D.Cp * (flow + D.busW + env(lit) - D.eps * SIGMA_SB * D.radArea * TpK * TpK * TpK * TpK);
     if (Tj > peak) { peak = Tj; peakT = s; }
     if (tWarn === null && Tj >= LIMITS.tWarn) tWarn = s;
     if (tTrip === null && Tj >= LIMITS.tTrip) { tTrip = s; break; }

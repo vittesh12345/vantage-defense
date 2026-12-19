@@ -10,6 +10,7 @@
 import { crosslinkRange, elevationDeg } from './orbit.js';
 import { LINK } from './hardware.js';
 import { rand, CH } from './rng.js';
+import { exp, pow } from './dmath.js';
 
 export function linkRateGbps(rangeKm) {
   if (!rangeKm || rangeKm > LINK.maxKm) return 0;
@@ -20,7 +21,7 @@ export function linkRateGbps(rangeKm) {
 /* Link drops per second. `truth` adds the long-range penalty the link model
    does not know about. `scale` lets learned history correct the model. */
 export function linkHazard(rangeKm, truth, scaleLong = 1) {
-  let h = LINK.hazardPerSecAtRef * Math.pow(rangeKm / LINK.refKm, LINK.hazardExp);
+  let h = LINK.hazardPerSecAtRef * pow(rangeKm / LINK.refKm, LINK.hazardExp);
   if (rangeKm > LINK.longRangeKm) h *= truth ? LINK.truthHazardScaleLong : scaleLong;
   return h;
 }
@@ -165,7 +166,7 @@ export function stepTransfers(ctx, S, opts = {}) {
       // evidence for the incident database: modelled exposure at long range
       for (const r of ranges) if (r > LINK.longRangeKm) tr.expLong = (tr.expLong || 0) + linkHazard(r, false, 1) * ctx.dt;
       for (let h = 0; h < ranges.length; h++) {
-        const p = 1 - Math.exp(-linkHazard(ranges[h], true) * ctx.dt);
+        const p = 1 - exp(-linkHazard(ranges[h], true) * ctx.dt);
         if (rand(ctx.seed, 1000 + tr.id, ctx.k, CH.LINK_DROP * 10 + h) < p) {
           tr.drops += 1;
           if (ranges[h] > LINK.longRangeKm) tr.dropsLong = (tr.dropsLong || 0) + 1;

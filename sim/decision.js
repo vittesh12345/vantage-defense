@@ -29,6 +29,7 @@ import { VERIF, TOLERANCE, BUFFER_MIN } from './workloads.js';
 import { normalCdf } from './rng.js';
 import { radiationAt } from './environment.js';
 import { eciAt, eciToEcef, earthAngle, geodetic, geomagLat } from './orbit.js';
+import { exp, log10 } from './dmath.js';
 
 export const ACTIONS = {
   continue: { label: 'Continue processing', short: 'CONTINUE', generic: true },
@@ -421,7 +422,7 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
   // reliability, for the decision utility: corrupted results weighed by
   // criticality, so a corrupted low-priority result costs less than a
   // critical one. It is a score, not the probability of anything observable.
-  const reliability = pAction * (1 - pTrip) * Math.exp(-undetW);
+  const reliability = pAction * (1 - pTrip) * exp(-undetW);
   // pHeld: the probability that the action holds over this forecast's
   // satellites and horizon, that is, it completes, no processor in the
   // forecast trips, and none of those processors delivers a corrupted result
@@ -432,7 +433,7 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
   // calibration observes and scores.
   let corruptSet = 0;
   for (const i of set) for (const n of R.sats[i].counters.corrupted) corruptSet += n;
-  const pHeld = pAction * (1 - pTrip) * Math.exp(-corruptSet);
+  const pHeld = pAction * (1 - pTrip) * exp(-corruptSet);
   const thru = arrivedW > 0 ? Math.min(1, okW / arrivedW) : 1;
   const recoverySec = lastBad >= horizon - RDT ? null : lastBad;
   return {
@@ -480,7 +481,7 @@ function fluxForecast(S, sat, horizon, step = 30) {
    margin, for as long as the cap lasts: sized for the heat path as it will
    be when the cap expires if the resistance is measurably growing. */
 function capForThermal(sat, belief) {
-  const R = belief.Rjp * Math.exp((belief.rjpRate || 0) * LOCK_SEC);
+  const R = belief.Rjp * exp((belief.rjpRate || 0) * LOCK_SEC);
   const Pallow = (LIMITS.tWarn - 5 - sat.tm.Tp - 4) / R;
   const B = sat.mode === 'backup' && belief.backup ? belief.backup : belief;
   const u = (Pallow - B.pIdleW) / (B.pMaxW - B.pIdleW);
@@ -630,7 +631,7 @@ export function transferCandidates(S, sat, lead, belief) {
     if (route) {
       rec.etaSec = lead.ckptGB * 8 / route.rate;
       rec.score = (1 - after) + (1 - Math.min(1, rec.afterAll)) + Math.min(route.rate, 5) / 5
-        - Math.log10(fluxMax) * 0.5 - rec.etaSec / 600;
+        - log10(fluxMax) * 0.5 - rec.etaSec / 600;
     }
     all.push(rec);
   }

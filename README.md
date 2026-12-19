@@ -22,19 +22,22 @@ and the hero backdrop load as ES modules, which browsers block over `file://`.
 
 ## The simulation
 
-Mission Control, the homepage's live constellation and the Reliability page all run on
-one engine in `sim/`: orbits, radiation, compute, power, heat, crosslinks, faults, the
-Vantage policy and the conventional baseline it is compared against. (The `/demo/`
-console and the `/visualization/` orbit map are older, separate pieces.) Same seed, same
-injections, same run, bit for bit on a given JavaScript engine. Every module and every panel says what it is:
-simulated physics, a mathematical model, a rules-based policy, or experimental learning.
-There is no trained AI model and nothing claims there is. Every incident record is
-simulated and marked so. Read [`sim/README.md`](sim/README.md) before changing the engine,
-and [`IMPLEMENTATION.md`](IMPLEMENTATION.md) for what is built and what is open.
+Mission Control, the homepage's live constellation and the Reliability page all run on one
+engine in `sim/`: orbits, radiation, compute, power, heat, crosslinks, faults, the Vantage
+policy and the conventional baseline it is compared against. (The `/demo/` console and the
+`/visualization/` orbit map are older, separate pieces.) Same seed, same injections, same
+run, bit for bit, in every JavaScript engine: the engine takes its exponentials,
+logarithms, powers and trigonometry from `sim/dmath.js`, never from the browser's own
+`Math`, whose last bit varies between engines. Every module and every panel says what it
+is: simulated physics, a mathematical model, a rules-based policy, or experimental
+learning. There is no trained AI model and nothing claims there is. Every incident record
+is simulated and marked so. Read [`sim/README.md`](sim/README.md) before changing the
+engine, and [`IMPLEMENTATION.md`](IMPLEMENTATION.md) for what is built and what is open.
 
 ```bash
-node --test tests/*.test.mjs   # engine tests, Node 20+
+node --test tests/*.test.mjs   # engine and math-library tests, Node 20+
 node tests/acceptance.cjs      # the fifteen-point acceptance test (needs Playwright + Chromium)
+node tests/cross-engine.cjs    # the same runs in Node, Chromium, Firefox and WebKit (Playwright)
 node tools/build-corpus.mjs    # regenerate data/ (simulated corpus and learning experiment)
 ```
 
@@ -68,7 +71,8 @@ mission-control/    the instrument: index.html, mc.css, js/ (globe, charts, pane
 reliability/        the Reliability Engine page: index.html, rel.css, js/rel.js
 data/               simulated incident corpus, learned posterior, learning experiment
 tools/              build-corpus.mjs, which generates data/
-tests/              sim.test.mjs (engine), acceptance.cjs (the site, in a headless browser)
+tests/              sim.test.mjs (engine), dmath.test.mjs (math library), cross-engine.cjs (Node
+                    against three browsers), acceptance.cjs (the site, in a headless browser)
 IMPLEMENTATION.md   what was built against the simulation directive, how it was checked, what is open
 
 orbwatch/           product page

@@ -3,10 +3,12 @@
      node --test tests/*.test.mjs
 
    They pin the properties the site's claims rest on: runs are reproducible
-   from a seed, the physics behaves like physics, Vantage's chain of
-   detection, decision and recovery actually happens in the engine, it can
-   conclude that no valid action exists, and the learning recovers the
-   simulator's hidden hardware truth from incident records alone. */
+   from a seed, bit for bit (the guided run against a golden fingerprint that
+   tests/cross-engine.cjs also checks in Chromium, Firefox and WebKit), the
+   physics behaves like physics, Vantage's chain of detection, decision and
+   recovery actually happens in the engine, it can conclude that no valid
+   action exists, and the learning recovers the simulator's hidden hardware
+   truth from incident records alone. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,6 +28,7 @@ import { finalizeIncidents, approve } from '../sim/vantage.js';
 import { loseInFlight, protectionStep } from '../sim/physics.js';
 import { applyAction, rollout, transferCandidates } from '../sim/decision.js';
 import { heatPath } from '../sim/maintenance.js';
+import { guidedFingerprint, GOLDEN_GUIDED } from './fingerprint.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const readJSON = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
@@ -90,6 +93,12 @@ test('a cloned simulation continues identically', () => {
   sim.runUntil(1200);
   twin.runUntil(1200);
   assert.deepEqual(sim.metrics(), twin.metrics());
+});
+
+test('the guided run is bit for bit the golden run: full state, metrics and every event', () => {
+  const fp = guidedFingerprint(readJSON('data/reliability-posterior.json').posterior);
+  assert.equal(fp.combined, GOLDEN_GUIDED,
+    `the guided run changed: ${JSON.stringify(fp.worlds)}. If the change to the engine or to data/ is intended, set GOLDEN_GUIDED in tests/fingerprint.js to '${fp.combined}'.`);
 });
 
 /* ------------------------------------------------------------------ */
