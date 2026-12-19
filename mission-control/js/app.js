@@ -263,8 +263,9 @@ function historyNote() {
   else if (mode === 'corpus') t = `Decisions use what ${app.corpusN} simulated incidents taught about each vendor's hardware.`;
   else t = `Decisions use ${app.corpusN} simulated incidents plus ${local} recorded in this browser.`;
   if (!app.store.persistent) {
+    const n = app.store.unsaved.size;
     t += app.store.failure === 'full'
-      ? ' This browser refused to store the last incident (site storage is full), so new incidents recorded here last for this visit only.'
+      ? ` Site storage in this browser is full, so ${n} ${n === 1 ? 'incident' : 'incidents'} recorded here ${n === 1 ? 'is' : 'are'} kept for this visit only. Each new incident tries to save ${n === 1 ? 'it' : 'them'} again.`
       : ' This browser blocks site storage, so incidents recorded here last for this visit only.';
   }
   $('sc-note').innerHTML = `${esc(t)} <a href="../reliability/" style="color:var(--fg)">How it learns</a>.`;
@@ -513,7 +514,7 @@ function wire() {
   $('sc-guided').addEventListener('click', startGuided);
   $('sc-prio').addEventListener('change', () => { app.priorities = $('sc-prio').value; app.cmp.v.setPriorities(app.priorities); banner(`Priorities: ${PRIORITIES[app.priorities].label}. Applies to the next decision.`); });
   $('sc-approval').addEventListener('change', () => { app.approval = $('sc-approval').value; app.cmp.v.setApproval(app.approval); banner(app.approval === 'operator' ? 'Operator approval: decisions will pause the simulation and wait for you.' : 'Autonomous: Vantage executes its recommendation.'); });
-  $('sc-history').addEventListener('change', () => { app.history = $('sc-history').value; app.cmp.v.setLearned(learnedFor(app.history)); historyNote(); banner('Incident history changed. Applies from the next decision.'); });
+  $('sc-history').addEventListener('change', () => { app.history = $('sc-history').value; app.cmp.v.setLearned(learnedFor(app.history), app.history); historyNote(); banner('Incident history changed. Applies from the next decision.'); });
 
   $('story-actions').addEventListener('click', (e) => { const b = e.target.closest('[data-story]'); if (b) storyAction(b.dataset.story); });
 

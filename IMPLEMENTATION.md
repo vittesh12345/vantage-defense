@@ -212,11 +212,21 @@ history against datasheets, 71.8 vs 73.8, 50.4 vs 66.4, 46.2 vs 63.2, 47.2 vs 56
 Inputs lost differ by 5.7 in history's favour, less than the swing in a single episode
 (21.3 in episode 50). Resolution rate and prediction errors move within noise. The page
 reports all of this, not only the gains. Corrupted critical results count critical
-workloads only. Each executed forecast is scored against what happened over its own
-workloads, satellites and horizon: held means the action completed, nothing in the
-forecast tripped, and corrupted results, weighted by criticality as the forecast weighs
-them, stayed under half a critical result. A forecast whose window the run ended inside,
-or that a later action overtook, is left out rather than scored on part of its window.
+workloads only.
+
+Calibration: each executed action's forecast gives pHeld, the probability that the
+action holds over the forecast's own satellites and horizon, that is, it completes, no
+processor in the set trips, and none of them delivers a corrupted result. The engine
+observes exactly that event, counting corrupted results per processor as the forecast
+does, and every executed action is scored, not only an incident's last. A window that a
+later action overtook counts as not held if the event had already failed, since failures
+are what prompt new actions, and is left out otherwise. A window the episode ends inside
+is left out whether or not it failed: a failure shows early and a success only at the end,
+so keeping the early failures would bias the sample. Scored this way, both arms forecast
+slightly cautiously and equally well: history forecast 93.7% held and datasheets 95.1%,
+96.8% held in both, Brier score 0.031 over 94 windows against 0.029 over 93. History's
+gains are the outcomes in the table, not this calibration. The 98-minute power forecasts
+never finish inside a one-hour episode, so the experiment cannot score them.
 
 What was learned against the simulator's hidden truth: Vendor A upset rate 1.57x
 (truth 1.6x), reboot 1.50x (truth 1.5x); Vendor B spare start 78% with a 90% interval of
@@ -347,6 +357,32 @@ Run by `tests/acceptance.cjs` against a local server, in one browser session.
     own storage key, so no tab rewrites a shared list. A full store kept reporting records
     as saved; Mission Control now says so as soon as a write is refused. A comparison
     started earlier could write over the Results act; one job now owns the Results pane.
+- [x] **Third review round (fixed).** A third automated review raised seven findings; six
+  were confirmed and fixed in a follow-up pull request, and one did not apply.
+  - Engine accounting: a thermal trip followed by safe mode in the same step lost two
+    queued inputs for one interrupted attempt. An attempt is now lost once per step.
+  - Decisions: a transfer already under way was moved to its destination at the start of
+    every forecast, so its sender, or a relay, lost that workload's heat even when the
+    transfer had stalled on a failed terminal and would be aborted. The workload now stays
+    on its sender until it is expected to arrive, and its destination reserves capacity
+    for it until then, or until a stalled transfer would be aborted. Routes skip a failed
+    crosslink terminal at once instead of after the next rebuild of the link graph.
+  - Operations: a record's identity left out what the operator approved, so two tabs on
+    the same seed that chose differently could write the same record. Approvals and
+    setting changes are now logged with their time, like injections, and the identity
+    includes them.
+  - Learning: calibration scored a criticality-weighted threshold the forecast does not
+    predict, and dropped the failures of actions a later action overtook. Forecast and
+    observation now share one event (section 6), with corrupted results counted per
+    processor in both, so a workload that arrives or leaves during the window is counted
+    the same way. Found while fixing it: keeping the early failures from windows the run
+    ended inside, while dropping their successes, biased the sample against the spare;
+    those windows are now left out whatever happened in them.
+  - Browser: a large record refused by full storage was forgotten, and the notice
+    cleared, as soon as a smaller record fit. Refused records are now kept for the visit,
+    retried with every new record, and counted in the notice until all are saved.
+  - Did not apply: migrating records from an earlier storage key. That key existed only
+    on the review branch and never reached the site, so no visitor has records under it.
 - [ ] **Energy cost of history.** The learned upset rate raises verification sooner and
   costs 0.8% energy. A guard that weighs energy against the workload's tolerance could
   recover some of it.

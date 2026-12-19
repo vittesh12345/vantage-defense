@@ -22,7 +22,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Simulation } from '../sim/engine.js';
 import { finalizeIncidents, exposureSummary } from '../sim/vantage.js';
-import { toRecord } from '../sim/incidents.js';
+import { toRecord, calibrationSample } from '../sim/incidents.js';
 import { emptyStats, addRecord, posterior, hiddenTruth } from '../sim/learning.js';
 import { mulberry32 } from '../sim/rng.js';
 import { SLOT_VENDOR, PLANES, PER_PLANE, updateGeometry } from '../sim/state.js';
@@ -103,22 +103,22 @@ function drawEpisode() {
 function armSummary(sim, records) {
   const S = sim.S;
   const m = sim.metrics();
-  let brier = 0, nb = 0, xferErr = 0, nx = 0, peakErr = 0, np = 0, failedActions = 0, backupTried = 0, backupFailed = 0;
+  let brier = 0, nb = 0, pSum = 0, heldN = 0, xferErr = 0, nx = 0, peakErr = 0, np = 0, failedActions = 0, backupTried = 0, backupFailed = 0;
   for (const r of records) {
-    // the predicted reliability of the executed action is the probability
-    // that it completes, no processor in its forecast trips, and no corrupted
-    // result reaches users (corrupted results weighted by criticality, as the
-    // forecast weighs them), over the forecast's own workloads, satellites
-    // and horizon. Score it against exactly that observation: the engine
-    // records it when the horizon ends. Held means completed, no trip, and a
-    // weighted count under 0.5 (no critical or high-priority corrupted
-    // result, at most two low-priority ones). Actions whose window was still
-    // open when the run ended, or was overtaken by a later action, are left
-    // out rather than scored on part of the window.
-    const cal = r.outcome && r.outcome.calibration;
-    if (cal && r.outcome.predicted && r.outcome.predicted.reliability != null) {
-      const held = cal.done && !cal.tripped && cal.corruptWeighted < 0.5;
-      brier += (r.outcome.predicted.reliability - (held ? 1 : 0)) ** 2; nb += 1;
+    // Calibration. Every executed action's forecast gives pHeld, the
+    // probability that the action holds over the forecast's satellites and
+    // horizon: it completes, no processor in that set trips, and none of
+    // them delivers a corrupted result. The engine observes exactly that
+    // event when the horizon ends, so score pHeld against it, for every
+    // action an incident executed, not only the last. Which windows can be
+    // judged, and what counts as held, is calibrationSample in
+    // sim/incidents.js: a window the episode ends inside is left out, so
+    // forecasts on the 98-minute power horizon are never scored here.
+    for (const a of r.actions) {
+      const smp = calibrationSample(a, S.t);
+      if (!smp) continue;
+      brier += (smp.p - (smp.held ? 1 : 0)) ** 2; nb += 1;
+      pSum += smp.p; heldN += smp.held ? 1 : 0;
     }
     if (r.outcome && r.outcome.error && r.outcome.error.peakTj != null) { peakErr += Math.abs(r.outcome.error.peakTj); np += 1; }
     for (const a of r.actions) {
@@ -148,7 +148,7 @@ function armSummary(sim, records) {
     lost: Math.round(m.tasks.lost * 10) / 10,
     trips: m.trips,
     energyWh: Math.round(m.energy.totalWh),
-    brierSum: brier, brierN: nb,
+    brierSum: brier, brierN: nb, pHeldSum: pSum, heldN,
     xferErrSum: xferErr, xferN: nx,
     peakErrSum: peakErr, peakN: np,
   };
@@ -202,11 +202,15 @@ for (let i = 1; i <= N; i++) {
 /* Paired comparison by quarter of the experiment. */
 function agg(list, arm) {
   const s = { episodes: list.length, incidents: 0, resolved: 0, failed: 0, escalated: 0, failedActions: 0, backupTried: 0, backupFailed: 0,
-    corruptCrit: 0, corruptAll: 0, lost: 0, trips: 0, energyWh: 0, correct: 0, brierSum: 0, brierN: 0, xferErrSum: 0, xferN: 0, peakErrSum: 0, peakN: 0 };
+    corruptCrit: 0, corruptAll: 0, lost: 0, trips: 0, energyWh: 0, correct: 0, brierSum: 0, brierN: 0, pHeldSum: 0, heldN: 0, xferErrSum: 0, xferN: 0, peakErrSum: 0, peakN: 0 };
   for (const e of list) for (const k of Object.keys(s)) if (k !== 'episodes') s[k] += e[arm][k] || 0;
   return {
     ...s,
     brier: s.brierN ? s.brierSum / s.brierN : null,
+    // calibration in the large: the mean forecast pHeld and how often the
+    // event held, over the same scored windows
+    pHeldMean: s.brierN ? s.pHeldSum / s.brierN : null,
+    heldRate: s.brierN ? s.heldN / s.brierN : null,
     xferErrMin: s.xferN ? s.xferErrSum / s.xferN : null,
     peakErrC: s.peakN ? s.peakErrSum / s.peakN : null,
     resolvedRate: s.incidents ? s.resolved / s.incidents : null,
