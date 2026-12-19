@@ -296,3 +296,66 @@ A cutting pass once the new structure was in place. Nothing here is new construc
 Consequences, all handled: `.assure*`, `.gate*` and `.seal*` are gone from the stylesheet; `.gate .gv` and `.seal .digest` left the digit-resolve scope (safe, `/demo/` does not load `site.js`); and both product pages' "See the assurance gate →" links were reworded to point at what `#assurance` actually shows now. **The gate itself is not gone from the product.** It still runs in `/demo/`, the contact page still offers to walk it in a briefing, and the footer's SEALED EVIDENCE badge is still true. Only the marketing panel retired.
 
 **The ORBWATCH page dropped its evidence band**, so the discriminator charts live in exactly one place again, the landing Evidence section, and the model that cites them links there. The page is now dark head, light models, light CTA, and the two adjacent light bands take a `.divider`, per the rule above.
+
+## The simulation leads (added 2026-12-19)
+
+The site now opens on what Vantage does, shown running, rather than on the two products. A
+visitor should know within five seconds that Vantage maintains satellites and manages the
+computing in orbit, and be inside a working constellation within fifteen. Two new pages
+carry the weight, and the landing page gained four bands in front of the existing ones.
+
+| Surface | What it carries |
+|---|---|
+| `/mission-control/` | The instrument: a guided 60-second satellite failure, then the sandbox |
+| `/reliability/` | The computed chain, the incident database, learning, the moat |
+| `#live` on the landing page | The same engine running live: fleet tiles, one satellite, the engine log |
+| `#engine` | The three disciplines as one loop, with the chain they form |
+| `#record` | What the incident history taught, read from `data/reliability-posterior.json` |
+| `#orbital-data-centers` | What runs in the simulator today, and what is future capability |
+
+**Band rhythm on the landing page** is now hero (dark), statement (light), live (dark),
+engine (light), record (dark), orbital data centers (light), then the existing products
+(dark), platform (light), evidence (dark), segments (dark, with the `.divider`) and contact
+(light). Every band still declares its tone.
+
+**Navigation changed on every page.** The pill reads Mission Control, Reliability,
+Products, Who it's for, and its call to action is "Simulate a failure", pointing at
+`/mission-control/`. Every footer gained a Simulation column. `.foot-top` now lays out
+any number of columns (`grid-auto-flow:column` after the brand column, rows again under
+820px), so adding a column never needs a grid edit.
+
+**Mission Control is an instrument, not a marketing page**, so it does not use the band
+rhythm or the floating pill. It is full-viewport and dark throughout, with its own
+stylesheet (`mission-control/mc.css`) on top of `tokens.css`, a compact top bar, fleet and
+controls on the left, the globe in the centre, the inspector on the right. Geist Mono for
+every figure and label, 4px radius, the three status colours with their one meaning each.
+**One sanctioned addition:** violet (`#b48cff`) for the particle-flux field and its
+chart. It is a data colour for radiation only, never a status, and it appears nowhere
+else on the site. Under 980px the columns stack with the globe first; under 560px the
+story card leaves the globe and follows it, because overlaid on a phone it hid the globe
+entirely. Without WebGL the globe is replaced by a one-line notice and the rest of the
+instrument runs unchanged.
+
+**The Reliability page follows the subpage template**, the product pages' exactly, and its
+band rhythm alternates. Its incident explorer is a two-pane panel (list and record) that
+becomes one column under 820px; on a phone the record reads in the page rather than in a
+nested scroll box.
+
+**Honesty labels are part of the design.** Anything that looks like product output is
+product output: every figure on these surfaces is computed in the browser by the engine,
+or read from files the engine generated. Where something is simulated, experimental or
+future, it says so in a small mono label, and the labels are shared components in
+`site.css` because two pages use them: `.tag-sim` (dashed outline) on simulated records
+and data, `.lbl-now` (solid) on what runs in the simulator today, `.lbl-future` (dashed)
+on future capability. Inside Mission Control the same idea marks each panel with its class:
+simulated physics, mathematical model, rules-based policy, experimental learning. A
+dashed outline always means "not real operational data".
+
+**Red in the options tables means a breached limit.** An option that is not available on
+this hardware (no spare, nothing to move) is faint, not red: a missing option is not a
+fault.
+
+**Mobile fix that applies to every subpage:** the 560px rule that tightens `.sec` padding
+was also overriding the page head's top padding, so on phones the eyebrow ran into the
+floating pill on ORBWATCH, GUARDIAN and Reliability. `.page-head` now keeps the pill's
+clearance under 560px.

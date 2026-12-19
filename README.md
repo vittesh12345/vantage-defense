@@ -1,7 +1,10 @@
 # vantage.industries
 
-The public marketing site for Vantage. Hand-written static HTML, CSS, and vanilla JS —
-**no build step, no framework, no package.json.**
+The public site for Vantage, built around a working simulation of what Vantage does: a
+24-satellite computing constellation, run by one deterministic engine in the visitor's
+browser, in which Vantage predicts hardware faults, protects AI computation from
+radiation, and moves workloads between satellites. Hand-written static HTML, CSS, and
+vanilla JS. **No build step, no framework, no package.json.**
 
 Live at **[vantage.industries](https://vantage.industries)**.
 
@@ -14,14 +17,34 @@ python3 -m http.server 8000
 # → http://localhost:8000
 ```
 
-Serve it — don't open `index.html` off the filesystem. The visualization and the hero
-backdrop load as ES modules, which browsers block over `file://`.
+Serve it — don't open `index.html` off the filesystem. The simulation, the visualization
+and the hero backdrop load as ES modules, which browsers block over `file://`.
+
+## The simulation
+
+Mission Control, the homepage's live constellation and the Reliability page all run on
+one engine in `sim/`: orbits, radiation, compute, power, heat, crosslinks, faults, the
+Vantage policy and the conventional baseline it is compared against. (The `/demo/`
+console and the `/visualization/` orbit map are older, separate pieces.) Same seed, same
+injections, same run, bit for bit on a given JavaScript engine. Every module and every panel says what it is:
+simulated physics, a mathematical model, a rules-based policy, or experimental learning.
+There is no trained AI model and nothing claims there is. Every incident record is
+simulated and marked so. Read [`sim/README.md`](sim/README.md) before changing the engine,
+and [`IMPLEMENTATION.md`](IMPLEMENTATION.md) for what is built and what is open.
+
+```bash
+node --test tests/*.test.mjs   # engine tests, Node 20+
+node tests/acceptance.cjs      # the fifteen-point acceptance test (needs Playwright + Chromium)
+node tools/build-corpus.mjs    # regenerate data/ (simulated corpus and learning experiment)
+```
 
 ## Pages
 
 | Path | Page |
 |---|---|
-| `index.html` | Landing page |
+| `index.html` | Landing page, with a live constellation running on the engine |
+| `mission-control/` | Mission Control: the guided 60-second satellite failure, then the sandbox |
+| `reliability/` | The Reliability Engine: the computed chain, the incident database, learning |
 | `orbwatch/` | ORBWATCH — the five detection and assessment models |
 | `guardian/` | GUARDIAN — the three response models |
 | `demo/` | Interactive console demo |
@@ -37,8 +60,16 @@ index.html          landing page
 design.md           the design system — read before changing anything visual
 
 styles/             tokens.css (design tokens) + site.css (shared components)
-scripts/            site.js, console-preview.js, entry-approach.js
+scripts/            site.js, console-preview.js, entry-approach.js, home-live.js
 assets/             images, favicons, og-card, exported engine figures
+
+sim/                the simulation engine (ES modules, browser and Node) — see sim/README.md
+mission-control/    the instrument: index.html, mc.css, js/ (globe, charts, panels, director, app)
+reliability/        the Reliability Engine page: index.html, rel.css, js/rel.js
+data/               simulated incident corpus, learned posterior, learning experiment
+tools/              build-corpus.mjs, which generates data/
+tests/              sim.test.mjs (engine), acceptance.cjs (the site, in a headless browser)
+IMPLEMENTATION.md   what was built against the simulation directive, how it was checked, what is open
 
 orbwatch/           product page
 guardian/           product page
@@ -88,6 +119,6 @@ GitHub Pages, with `CNAME` pointing the custom domain at the repo. There is no C
 workflow and no build step, so **what is committed is exactly what goes live** — commit
 carefully, and check the deployed page after pushing.
 
-Because nothing is compiled, a broken edit ships as-is. Serve the site locally and click
-through `/`, `/orbwatch/`, `/guardian/`, `/demo/`, `/visualization/`, and `/contact/`
-before pushing.
+Because nothing is compiled, a broken edit ships as-is. Run the tests, serve the site
+locally and click through `/`, `/mission-control/`, `/reliability/`, `/orbwatch/`,
+`/guardian/`, `/demo/`, `/visualization/`, and `/contact/` before pushing.

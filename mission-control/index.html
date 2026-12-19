@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mission Control · Vantage</title>
+<meta name="description" content="A working simulation of a 24-satellite orbital computing constellation. Watch Vantage detect a developing failure, protect the computation, compare recovery strategies, move the workload over laser crosslinks, and measure the outcome against conventional operations." />
+<meta name="robots" content="index, follow" />
+<meta name="theme-color" content="#0e0f12" />
+<link rel="canonical" href="https://vantage.industries/mission-control/" />
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Vantage" />
+<meta property="og:title" content="Mission Control · Vantage" />
+<meta property="og:description" content="Simulate a satellite failure: a working model of an orbital computing constellation, with Vantage diagnosing, deciding and recovering, measured against conventional operations." />
+<meta property="og:url" content="https://vantage.industries/mission-control/" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Mission Control · Vantage" />
+<meta name="twitter:description" content="Simulate a satellite failure: a working model of an orbital computing constellation, with Vantage diagnosing, deciding and recovering." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../styles/tokens.css">
+<link rel="stylesheet" href="mc.css">
+</head>
+<body class="mc tone-dark">
+<noscript><div class="nojs"><h1>Mission Control needs JavaScript</h1><p>This page runs a full constellation simulation in your browser. Enable JavaScript to use it, or read how it works on the <a href="../reliability/">Reliability engine</a> page.</p></div></noscript>
+
+<header class="mc-top">
+  <a class="mc-brand" href="../" aria-label="Vantage home">
+    <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <polygon points="45.6,19.1 2.6,48.1 19.0,58.8 34.9,53.8 18.8,46.6 45.6,26.3"/>
+      <polygon points="54.4,19.1 97.4,48.1 81.0,58.8 65.1,53.8 81.2,46.6 54.4,26.3"/>
+      <polygon points="29.0,66.9 50.0,80.9 71.0,67.1 57.0,68.9 50.0,73.5 43.0,68.9"/>
+      <circle cx="50" cy="49.8" r="6.3"/>
+    </svg>
+    VANTAGE
+  </a>
+  <span class="mc-title">MISSION CONTROL</span>
+  <span class="mc-chip" id="mc-mode">GUIDED</span>
+  <span class="mc-chip" id="mc-honest" title="Everything on this page is computed by the simulation engine in your browser. No real spacecraft data.">SIMULATION</span>
+  <div class="mc-clock" aria-live="off"><b id="mc-tplus">T+00:00</b><span id="mc-utc">--</span></div>
+  <div class="mc-speed" role="group" aria-label="Simulation speed">
+    <button type="button" id="mc-play" aria-label="Pause simulation"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12"/><rect x="9.5" y="2" width="3.5" height="12"/></svg></button>
+    <button type="button" data-speed="1">1x</button>
+    <button type="button" data-speed="10">10x</button>
+    <button type="button" data-speed="30">30x</button>
+    <button type="button" data-speed="60">60x</button>
+    <button type="button" data-speed="120">120x</button>
+  </div>
+  <a class="mc-link" href="../reliability/">Reliability engine</a>
+</header>
+
+<main class="mc-grid" id="main">
+  <aside class="mc-left" aria-label="Fleet and controls">
+    <section class="mc-box">
+      <h2>Fleet <span id="fleet-sum" class="mono"></span></h2>
+      <div class="fleet" id="fleet" role="listbox" aria-label="Satellites"></div>
+    </section>
+
+    <section class="mc-box" id="inject-box">
+      <h2>Introduce a failure</h2>
+      <label class="field"><span>Failure</span><select id="inj-type"></select></label>
+      <label class="field"><span>Satellite</span><select id="inj-sat"></select></label>
+      <p class="mc-note" id="inj-desc"></p>
+      <button type="button" class="btn btn-primary btn-block mt-12" id="inj-go">Inject failure</button>
+      <div class="mc-flash" id="inj-flash" role="status"></div>
+    </section>
+
+    <section class="mc-box">
+      <h2>Scenario</h2>
+      <label class="field"><span>Starting conditions</span><select id="sc-preset"></select></label>
+      <p class="mc-note" id="sc-desc"></p>
+      <div class="row2 mt-8">
+        <label class="field"><span>Seed</span><input type="number" id="sc-seed" min="1" max="2147483647" step="1" /></label>
+        <label class="field"><span>Priorities</span><select id="sc-prio"></select></label>
+      </div>
+      <div class="row2">
+        <label class="field"><span>Decisions</span><select id="sc-approval"><option value="auto">Autonomous</option><option value="operator">Operator approves</option></select></label>
+        <label class="field"><span>Incident history</span><select id="sc-history"><option value="corpus">Simulated corpus</option><option value="corpus+local">Corpus + this browser</option><option value="off">Off: datasheets only</option></select></label>
+      </div>
+      <button type="button" class="btn btn-block mt-4" id="sc-load">Load scenario</button>
+      <button type="button" class="btn btn-block mt-8" id="sc-guided">Replay the guided failure</button>
+      <p class="mc-note" id="sc-note"></p>
+    </section>
+
+    <div class="honesty">
+      <b>What is real here.</b> Orbits, eclipse, the radiation field, heat flow, battery energy, crosslink budgets and particle upsets are <b>simulated physics</b> with stated parameters. Thermal and power prognosis are <b>mathematical models</b>. Recovery decisions come from a <b>rules-based policy</b> that simulates each option ahead; it is not a trained AI model. Incident learning is an <b>experimental algorithm</b> trained on <b>simulated incidents only</b>. Same seed, same run.
+    </div>
+  </aside>
+
+  <section class="mc-center" aria-label="Constellation view">
+    <div id="globe"></div>
+    <div class="loading" id="loading">Building the constellation</div>
+    <div class="mc-story" id="story" aria-live="polite">
+      <div class="story-head"><span id="story-act">Act 1 of 6</span><span class="paused-tag">PAUSED FOR REVIEW</span><span class="clock" id="story-clock"></span></div>
+      <h2 class="story-title" id="story-title">Simulate a satellite failure</h2>
+      <p class="story-text" id="story-text"></p>
+      <div class="chain" id="story-chain" hidden></div>
+      <div class="story-facts" id="story-facts"></div>
+      <div class="story-bar" id="story-bar"><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i></div>
+      <div class="story-steps" id="story-steps"></div>
+      <div class="story-actions" id="story-actions"></div>
+    </div>
+    <div class="mc-worlds" role="group" aria-label="Which world to show">
+      <p class="mc-worlds-h">Operator</p>
+      <button type="button" data-world="v" aria-pressed="true">With Vantage</button>
+      <button type="button" data-world="b" aria-pressed="false">Without: ride out</button>
+      <button type="button" data-world="p" aria-pressed="false">Without: payload off</button>
+    </div>
+    <div class="mc-banner" id="banner" hidden></div>
+    <div class="mc-legend" aria-hidden="true">
+      <span><i style="background:var(--status-nominal)"></i>Nominal</span>
+      <span><i style="background:var(--status-watch)"></i>Watch</span>
+      <span><i style="background:var(--status-threat)"></i>Fault</span>
+      <span><i style="background:var(--fg-faint)"></i>Processor off</span>
+      <span><i style="background:var(--mc-flux)"></i>Particle flux</span>
+      <span><i style="background:var(--fg)"></i>Workload transfer</span>
+    </div>
+    <div class="mc-layers" role="group" aria-label="Layers">
+      <button type="button" id="ly-rad" aria-pressed="true">Radiation</button>
+      <button type="button" id="ly-links" aria-pressed="true">Crosslinks</button>
+      <button type="button" id="ly-follow" aria-pressed="false">Follow</button>
+    </div>
+  </section>
+
+  <aside class="mc-right" aria-label="Details">
+    <nav class="mc-tabs" role="tablist">
+      <button type="button" role="tab" id="tab-sat" data-tab="sat" aria-selected="true" aria-controls="pane-sat">Satellite</button>
+      <button type="button" role="tab" id="tab-vantage" data-tab="vantage" aria-selected="false" aria-controls="pane-vantage">Vantage<span class="dot"></span></button>
+      <button type="button" role="tab" id="tab-results" data-tab="results" aria-selected="false" aria-controls="pane-results">Results</button>
+      <button type="button" role="tab" id="tab-log" data-tab="log" aria-selected="false" aria-controls="pane-log">Log</button>
+    </nav>
+    <div class="mc-pane" id="pane-sat" role="tabpanel" aria-labelledby="tab-sat"></div>
+    <div class="mc-pane" id="pane-vantage" role="tabpanel" aria-labelledby="tab-vantage" hidden></div>
+    <div class="mc-pane" id="pane-results" role="tabpanel" aria-labelledby="tab-results" hidden></div>
+    <div class="mc-pane" id="pane-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+      <div class="log-filter" id="log-filter">
+        <button type="button" data-f="all" aria-pressed="true">All</button>
+        <button type="button" data-f="vantage" aria-pressed="false">Vantage</button>
+        <button type="button" data-f="compute" aria-pressed="false">Compute</button>
+        <button type="button" data-f="hardware" aria-pressed="false">Hardware</button>
+        <button type="button" data-f="network" aria-pressed="false">Network</button>
+        <button type="button" data-f="fault" aria-pressed="false">Injected</button>
+        <button type="button" data-f="ops" aria-pressed="false">Ground ops</button>
+      </div>
+      <div class="log" id="log"></div>
+    </div>
+  </aside>
+</main>
+
+<script type="importmap">
+{ "imports": { "three": "../visualization/vendor/three.module.min.js" } }
+</script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,603 @@
+/* Mission Control: wires the simulation engine to the globe and the panels.
+
+   Three copies of the same world run in lockstep (see sim/compare.js): one
+   operated by Vantage, two by conventional operations. The globe shows
+   whichever one is selected; every injection goes into all three, so the
+   comparison is always like for like. */
+
+import { Comparison } from '../../sim/compare.js';
+import { PRESETS, presetConfig, GUIDED } from '../../sim/scenarios.js';
+import { FAULTS } from '../../sim/faults.js';
+import { PRIORITIES } from '../../sim/decision.js';
+import { approve } from '../../sim/vantage.js';
+import { toRecord, IncidentStore } from '../../sim/incidents.js';
+import { statsOf, mergeStats, posterior } from '../../sim/learning.js';
+import { createGlobe } from './globe.js';
+import {
+  buildFleet, updateFleet, buildInspector, updateInspector, renderVantage, renderResults, renderLog, displayStatus,
+} from './panels.js';
+import { Director, ACTS } from './director.js';
+import { tplus, utc, clock, esc, pct } from './format.js';
+
+const DT = 5;
+const MAX_STEPS_PER_FRAME = 48;
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+
+function strHash(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36);
+}
+
+const app = {
+  cmp: null,
+  world: 'v',
+  selected: 0,
+  speed: 30,
+  paused: false,
+  hold: false,
+  limitT: null,
+  tab: 'sat',
+  mode: 'guided',
+  preset: 'guided',
+  seed: GUIDED.seed,
+  history: 'corpus',
+  priorities: 'balanced',
+  approval: 'auto',
+  corpusPost: null,
+  corpusStats: null,
+  corpusN: 0,
+  store: new IncidentStore(),
+  lastResults: null,
+  lastResultsMeta: null,
+  projection: null,
+  projectionProgress: 0,
+  ui: { incidentId: null, decisionIdx: null, logFilter: 'all', sig: '' },
+  globe: null,
+  story: null,
+};
+window.__mc = app; // for the acceptance tests
+
+/* ------------------------------------------------------------------ */
+/* Incident history                                                     */
+/* ------------------------------------------------------------------ */
+async function loadHistory() {
+  // a slow or stalled network must not hold the page: after 8 s, decide
+  // from datasheets and say so
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
+  try {
+    const r = await fetch('../data/reliability-posterior.json', { cache: 'no-cache', signal: ctl ? ctl.signal : undefined });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    app.corpusPost = j.posterior;
+    app.corpusStats = j.stats;
+    app.corpusN = j.records;
+  } catch {
+    app.corpusPost = null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function learnedFor(mode) {
+  if (mode === 'off' || !app.corpusPost) return null;
+  if (mode === 'corpus') return app.corpusPost;
+  const local = app.store.all();
+  if (!local.length || !app.corpusStats) return app.corpusPost;
+  return posterior(mergeStats(app.corpusStats, statsOf(local)));
+}
+
+/* ------------------------------------------------------------------ */
+/* World                                                                */
+/* ------------------------------------------------------------------ */
+function presetOf(key) { return PRESETS.find((p) => p.key === key) || PRESETS[0]; }
+
+function buildWorld() {
+  const cfg = presetConfig(app.preset, {
+    seed: app.seed, learned: learnedFor(app.history), priorities: app.priorities, approval: app.approval,
+  });
+  app.cfg = cfg;
+  app.cmp = new Comparison(cfg);
+  app.lastResults = null;
+  app.projection = null;
+  app.ui.incidentId = null;
+  app.ui.decisionIdx = null;
+  app.ui.sig = '';
+  app.cmp.v.on(onVantageEvent);
+  const focus = presetOf(app.preset).focusSat;
+  app.selected = focus ?? app.selected ?? 0;
+  buildFleet($('fleet'), app.cmp.v.S, select);
+  buildInspector($('pane-sat'));
+  renderResults($('pane-results'), null, resultsMeta());
+  updateAll(true);
+}
+
+function viewSim() { return app.cmp[app.world]; }
+
+function onVantageEvent(ev, sim) {
+  if (app.director.active) app.director.onEvent(ev);
+  const S = sim.S;
+  if (ev.type === 'incident:open' || ev.type === 'decision') {
+    if (app.tab !== 'vantage') $('tab-vantage').dataset.alert = '1';
+  }
+  if (ev.type === 'decision') {
+    const inc = S.incidents.find((i) => i.id === ev.data.incidentId);
+    app.ui.incidentId = inc ? inc.id : app.ui.incidentId;
+    app.ui.decisionIdx = null;
+    if (inc && S.approval === 'operator' && !ev.data.noValid) {
+      setPaused(true);
+      showTab('vantage');
+      banner(`Decision waiting for your approval on ${inc.satId}. The simulation is paused.`, 0);
+    }
+  }
+  if (ev.type === 'incident:close') {
+    const inc = S.incidents.find((i) => i.id === ev.data.id);
+    if (inc && inc.state !== 'dismissed') {
+      const episode = strHash(`${app.preset}|${app.seed}|${app.history}|${app.priorities}|${app.approval}|${JSON.stringify(S.userLog || [])}`);
+      app.store.add(toRecord(inc, {
+        source: 'mission-control', seed: app.seed, episode, scenario: presetOf(app.preset).label, recordedAt: new Date().toISOString(),
+      }));
+      historyNote(); // the count, and a notice if storage refused the record
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Controls                                                             */
+/* ------------------------------------------------------------------ */
+function select(idx) {
+  app.selected = idx;
+  if ($('ly-follow').getAttribute('aria-pressed') === 'true') app.globe.follow(idx, 17);
+  if (app.mode === 'sandbox' || !app.director.active) showTab('sat');
+  $('inj-sat').value = String(idx);
+  updateAll(true);
+}
+
+function showTab(name) {
+  app.tab = name;
+  for (const b of document.querySelectorAll('.mc-tabs button')) {
+    const on = b.dataset.tab === name;
+    b.setAttribute('aria-selected', String(on));
+    if (on) b.dataset.alert = '0';
+  }
+  for (const p of ['sat', 'vantage', 'results', 'log']) $(`pane-${p}`).hidden = p !== name;
+  app.ui.sig = '';
+  updateAll(true);
+}
+
+function setSpeed(x, fromDirector = false) {
+  app.speed = x;
+  for (const b of document.querySelectorAll('.mc-speed button[data-speed]')) {
+    b.setAttribute('aria-pressed', String(!fromDirector && +b.dataset.speed === x));
+  }
+}
+function setPaused(p) {
+  app.paused = p;
+  const b = $('mc-play');
+  b.setAttribute('aria-label', p ? 'Resume simulation' : 'Pause simulation');
+  b.innerHTML = p
+    ? '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg>'
+    : '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12"/><rect x="9.5" y="2" width="3.5" height="12"/></svg>';
+}
+function setHold(h) { app.hold = h; }
+
+let bannerTimer = null;
+function banner(text, ms = 6000) {
+  const el = $('banner');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(bannerTimer);
+  if (ms) bannerTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+function setMode(mode) {
+  app.mode = mode;
+  const chip = $('mc-mode');
+  chip.textContent = mode === 'guided' ? 'GUIDED' : 'SANDBOX';
+  for (const b of document.querySelectorAll('.mc-speed button[data-speed]')) {
+    b.disabled = mode === 'guided';
+    b.title = mode === 'guided' ? 'The guided scenario sets its own pace' : '';
+  }
+}
+
+function endGuided(msg) {
+  if (app.director.active) app.director.stop();
+  setMode('sandbox');
+  setHold(false);
+  app.limitT = null;
+  setSpeed(30);
+  app.story.hidden = true;
+  if (msg) banner(msg);
+}
+
+function startGuided() {
+  app.preset = 'guided';
+  app.seed = GUIDED.seed;
+  app.priorities = 'balanced';
+  app.approval = 'auto';
+  syncScenarioForm();
+  buildWorld();
+  setMode('guided');
+  setPaused(false);
+  app.world = 'v';
+  syncWorldButtons();
+  app.story.hidden = false;
+  app.director.start(app.cfg, GUIDED.focusSat);
+}
+
+function loadScenario() {
+  app.preset = $('sc-preset').value;
+  app.seed = Math.max(1, Math.min(2147483647, Math.floor(+$('sc-seed').value || GUIDED.seed)));
+  app.priorities = $('sc-prio').value;
+  app.approval = $('sc-approval').value;
+  app.history = $('sc-history').value;
+  if (app.director.active) app.director.stop();
+  buildWorld();
+  setMode('sandbox');
+  setPaused(false);
+  setHold(false);
+  app.limitT = null;
+  setSpeed(30);
+  app.story.hidden = true;
+  banner(`${presetOf(app.preset).label}, seed ${app.seed}. Same seed and same actions reproduce this run exactly.`);
+}
+
+function syncScenarioForm() {
+  $('sc-preset').value = app.preset;
+  $('sc-seed').value = String(app.seed);
+  $('sc-prio').value = app.priorities;
+  $('sc-approval').value = app.approval;
+  $('sc-history').value = app.history;
+  $('sc-desc').textContent = presetOf($('sc-preset').value).summary || '';
+  historyNote();
+}
+
+function historyNote() {
+  const mode = $('sc-history').value;
+  const local = app.store.all().length;
+  let t;
+  if (!app.corpusPost && mode !== 'off') t = 'Incident history could not be loaded; decisions use datasheets only.';
+  else if (mode === 'off') t = 'Decisions use vendor datasheets only.';
+  else if (mode === 'corpus') t = `Decisions use what ${app.corpusN} simulated incidents taught about each vendor's hardware.`;
+  else t = `Decisions use ${app.corpusN} simulated incidents plus ${local} recorded in this browser.`;
+  if (!app.store.persistent) {
+    t += app.store.failure === 'full'
+      ? ' This browser refused to store the last incident (site storage is full), so new incidents recorded here last for this visit only.'
+      : ' This browser blocks site storage, so incidents recorded here last for this visit only.';
+  }
+  $('sc-note').innerHTML = `${esc(t)} <a href="../reliability/" style="color:var(--fg)">How it learns</a>.`;
+}
+
+function syncWorldButtons() {
+  for (const b of document.querySelectorAll('.mc-worlds button')) b.setAttribute('aria-pressed', String(b.dataset.world === app.world));
+}
+
+function resultsMeta() {
+  const until = Math.max(GUIDED.horizonSec, (app.cmp ? app.cmp.t : 0) + 1800);
+  return { untilLabel: tplus(until), title: presetOf(app.preset).label };
+}
+
+/* Starts the with/without comparison. There is one job at a time, owned by
+   app.projection and stepped by the frame loop: starting a new one (from
+   the Results tab or the guided story) drops the one in progress, so an
+   older job can never write over newer results. */
+function startProjection() {
+  const cmp = app.cmp;
+  const meta = resultsMeta();
+  const until = Math.max(GUIDED.horizonSec, cmp.t + (app.mode === 'guided' ? 0 : 1800));
+  const it = cmp.project(until, 40);
+  app.projectionProgress = 0;
+  app.lastResults = null;
+  $('pane-results').innerHTML = `<div class="res-wrap"><p class="res-head">Simulating ${tplus(cmp.t)} to ${tplus(until)} three ways: with Vantage, riding the event out, and powering unhardened payloads off.</p><div class="progress"><b id="proj-bar"></b></div></div>`;
+  const job = {
+    step() {
+      const t0 = performance.now();
+      let r;
+      do {
+        r = it.next();
+        if (r.done) break;
+        app.projectionProgress = r.value.progress;
+      } while (performance.now() - t0 < 14);
+      if (r.done) {
+        app.lastResults = r.value;
+        app.lastResultsMeta = meta;
+        renderResults($('pane-results'), r.value, meta);
+        if (app.tab !== 'results') $('tab-results').dataset.alert = '1';
+        return true;
+      }
+      const bar = $('proj-bar');
+      if (bar) bar.style.width = `${(app.projectionProgress * 100).toFixed(0)}%`;
+      return false;
+    },
+  };
+  app.projection = job;
+  return job;
+}
+
+/* ------------------------------------------------------------------ */
+/* Story overlay                                                        */
+/* ------------------------------------------------------------------ */
+function makeStory() {
+  const box = $('story');
+  let actSig = '';
+  const steps = $('story-steps');
+  steps.innerHTML = ACTS.map((a) => `<span>${esc(a)}</span>`).join('');
+  return {
+    get hidden() { return box.hidden; },
+    set hidden(h) { box.hidden = h; },
+    set({ act, title, text, facts, chain, progress, paused, actions }) {
+      $('story-act').textContent = `Act ${act + 1} of 6 · ${ACTS[act]}`;
+      $('story-clock').textContent = `${tplus(app.cmp.v.S.t)} · ${app.hold ? 'held' : `${Math.round(app.speed)}x`}`;
+      $('story-title').textContent = title;
+      $('story-text').innerHTML = text;
+      box.dataset.paused = paused ? '1' : '0';
+      $('story-facts').innerHTML = (facts || []).map(([k, v]) => `<span>${esc(k)} <b>${esc(v)}</b></span>`).join('');
+      const ch = $('story-chain');
+      ch.hidden = !chain;
+      if (chain) ch.innerHTML = chain.map(([k, v, on]) => `<div data-on="${on}"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+      const bars = $('story-bar').querySelectorAll('i b');
+      bars.forEach((b, i) => { b.style.width = i < act ? '100%' : i === act ? `${Math.round(progress * 100)}%` : '0%'; });
+      steps.querySelectorAll('span').forEach((s, i) => { s.dataset.on = i === act ? '1' : '0'; });
+      const sig = `${act}|${(actions || []).map((a) => a[0]).join()}`;
+      if (sig !== actSig) {
+        actSig = sig;
+        const base = [['skip', act < 5 ? 'Skip to results' : null], ['exit', 'Exit to sandbox']].filter((a) => a[1]);
+        const list = actions && actions.length ? actions : base;
+        $('story-actions').innerHTML = list.map(([k, l], i) => `<button type="button" class="btn${i === 0 && actions && actions.length ? ' btn-primary' : ''}" data-story="${k}">${esc(l)}</button>`).join('');
+      }
+    },
+  };
+}
+
+function storyAction(k) {
+  if (k === 'exit' || k === 'sandbox') {
+    endGuided('Sandbox: click any satellite, introduce a failure, change priorities or seed. Vantage responds from the live state.');
+    showTab('sat');
+  } else if (k === 'replay') {
+    startGuided();
+  } else if (k === 'reliability') {
+    location.href = '../reliability/';
+  } else if (k === 'skip') {
+    // run the same world forward to the end of the incident, then compare
+    const d = app.director;
+    const S = app.cmp.v.S;
+    const until = Math.max(S.t, d.tl.close);
+    while (app.cmp.t < until) app.cmp.step();
+    d.notes.closed = d.notes.closed ?? S.t;
+    d.pending = null; // acts the fast-forward queued are already past
+    d.enter(5);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Rendering                                                            */
+/* ------------------------------------------------------------------ */
+function vantageSig(S) {
+  return `${app.world}|${app.ui.incidentId}|${app.ui.decisionIdx}|` + S.incidents.map((i) => `${i.id}${i.state}${i.decisions.length}${i.closedAt ?? ''}${i.reevaluations || 0}`).join(',');
+}
+
+function updateAll(force = false) {
+  if (!app.cmp) return;
+  const sim = viewSim();
+  const S = sim.S;
+  const status = displayStatus(S);
+  $('mc-tplus').textContent = tplus(S.t);
+  $('mc-utc').textContent = utc(S.epochMs, S.t);
+  updateFleet($('fleet'), S, status, app.selected);
+  const cnt = { nominal: 0, watch: 0, fault: 0 };
+  status.forEach((s) => { cnt[s] = (cnt[s] || 0) + 1; });
+  $('fleet-sum').textContent = `${cnt.nominal} ok · ${cnt.watch} watch · ${cnt.fault} fault`;
+  if (app.tab === 'sat') updateInspector($('pane-sat'), sim, app.selected, S.events);
+  if (app.tab === 'vantage') {
+    const sig = vantageSig(S);
+    if (force || sig !== app.ui.sig) {
+      app.ui.sig = sig;
+      const pane = $('pane-vantage');
+      const top = pane.scrollTop;
+      renderVantage(pane, sim, app.ui);
+      pane.scrollTop = top;
+    }
+  }
+  if (app.tab === 'log') renderLog($('log'), S.events, S, app.ui.logFilter);
+}
+
+function globeView() {
+  const S = viewSim().S;
+  const status = displayStatus(S);
+  const labels = [];
+  labels.push({ idx: app.selected, text: S.sats[app.selected].id, cls: status[app.selected] === 'nominal' ? '' : status[app.selected] });
+  for (const inc of S.incidents) {
+    if (['confirming', 'deciding', 'awaiting-approval', 'acting', 'escalated'].includes(inc.state) && inc.sat !== app.selected) {
+      labels.push({ idx: inc.sat, text: `${inc.satId} ${inc.title.toLowerCase()}`, cls: 'fault' });
+    }
+  }
+  for (const tr of S.transfers) {
+    if ((tr.state === 'active' || tr.state === 'stalled') && tr.to !== app.selected && !labels.some((l) => l.idx === tr.to)) {
+      labels.push({ idx: tr.to, text: `${S.sats[tr.to].id} receiving ${tr.wid}`, cls: '' });
+    }
+  }
+  return { selected: app.selected, status, labels: labels.slice(0, 5), showExposure: true, exposureMin: 5, focus: new Set([app.selected]) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Main loop                                                            */
+/* ------------------------------------------------------------------ */
+let acc = 0;
+let lastFrame = performance.now();
+let lastUi = 0;
+function frame(now) {
+  const dtWall = Math.min(0.1, (now - lastFrame) / 1000);
+  lastFrame = now;
+  if (app.cmp && !app.paused) {
+    if (app.director.active) app.director.tick(dtWall);
+    if (!app.hold) {
+      acc += dtWall * app.speed;
+      let n = 0;
+      while (acc >= DT && n < MAX_STEPS_PER_FRAME) {
+        if (app.limitT != null && app.cmp.t + DT > app.limitT + 1e-9) { acc = 0; break; }
+        app.cmp.step();
+        acc -= DT;
+        n += 1;
+        // a decision waiting for approval paused the run: stop right here
+        if (app.paused) { acc = 0; break; }
+      }
+      if (n >= MAX_STEPS_PER_FRAME) acc = 0;
+    } else acc = 0;
+  }
+  if (app.projection) {
+    if (app.projection.step()) app.projection = null;
+  }
+  if (app.cmp) {
+    app.globe.update(viewSim().S, globeView());
+    app.globe.render();
+    if (now - lastUi > 220) { lastUi = now; updateAll(); }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ------------------------------------------------------------------ */
+/* Boot                                                                 */
+/* ------------------------------------------------------------------ */
+function fillForms() {
+  $('inj-type').innerHTML = Object.entries(FAULTS).map(([k, f]) => `<option value="${k}">${esc(f.label)}</option>`).join('');
+  $('inj-type').value = 'heatpipe';
+  const satOpts = Array.from({ length: 24 }, (_, i) => `<option value="${i}">SAT-${String(i + 1).padStart(2, '0')}</option>`).join('');
+  $('inj-sat').innerHTML = satOpts;
+  $('sc-preset').innerHTML = PRESETS.map((p) => `<option value="${p.key}">${esc(p.label)}</option>`).join('');
+  $('sc-prio').innerHTML = Object.entries(PRIORITIES).map(([k, p]) => `<option value="${k}">${esc(p.label)}</option>`).join('');
+  const injDesc = () => {
+    const f = FAULTS[$('inj-type').value];
+    $('inj-desc').textContent = f.desc;
+    $('inj-sat').disabled = f.scope === 'global';
+  };
+  $('inj-type').addEventListener('change', injDesc);
+  injDesc();
+}
+
+function wire() {
+  $('mc-play').addEventListener('click', () => setPaused(!app.paused));
+  for (const b of document.querySelectorAll('.mc-speed button[data-speed]')) {
+    b.addEventListener('click', () => { setSpeed(+b.dataset.speed); if (app.paused) setPaused(false); });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); setPaused(!app.paused); }
+  });
+  for (const b of document.querySelectorAll('.mc-tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+  for (const b of document.querySelectorAll('.mc-worlds button')) {
+    b.addEventListener('click', () => { app.world = b.dataset.world; syncWorldButtons(); app.ui.sig = ''; updateAll(true); });
+  }
+  $('ly-rad').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); app.globe.setRadiation(on); });
+  $('ly-links').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); app.globe.setLinks(on); });
+  $('ly-follow').addEventListener('click', (e) => {
+    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+    e.currentTarget.setAttribute('aria-pressed', String(on));
+    if (on) app.globe.follow(app.selected, 17); else app.globe.stopFollow();
+  });
+
+  $('inj-go').addEventListener('click', () => {
+    const type = $('inj-type').value;
+    const f = FAULTS[type];
+    const sat = f.scope === 'global' ? null : +$('inj-sat').value;
+    if (app.director.active) endGuided();
+    app.cmp.inject(type, sat, { ...(f.params || {}) });
+    const where = sat == null ? 'fleet-wide' : `on SAT-${String(sat + 1).padStart(2, '0')}`;
+    $('inj-flash').textContent = `${f.label} ${where} at ${tplus(app.cmp.t)}. Vantage was not told; it has to notice.`;
+    if (sat != null) select(sat);
+    if (app.paused) setPaused(false);
+  });
+
+  $('sc-preset').addEventListener('change', () => { $('sc-desc').textContent = presetOf($('sc-preset').value).summary || ''; });
+  $('sc-load').addEventListener('click', loadScenario);
+  $('sc-guided').addEventListener('click', startGuided);
+  $('sc-prio').addEventListener('change', () => { app.priorities = $('sc-prio').value; app.cmp.v.setPriorities(app.priorities); banner(`Priorities: ${PRIORITIES[app.priorities].label}. Applies to the next decision.`); });
+  $('sc-approval').addEventListener('change', () => { app.approval = $('sc-approval').value; app.cmp.v.setApproval(app.approval); banner(app.approval === 'operator' ? 'Operator approval: decisions will pause the simulation and wait for you.' : 'Autonomous: Vantage executes its recommendation.'); });
+  $('sc-history').addEventListener('change', () => { app.history = $('sc-history').value; app.cmp.v.setLearned(learnedFor(app.history)); historyNote(); banner('Incident history changed. Applies from the next decision.'); });
+
+  $('story-actions').addEventListener('click', (e) => { const b = e.target.closest('[data-story]'); if (b) storyAction(b.dataset.story); });
+
+  $('pane-vantage').addEventListener('click', (e) => {
+    const inc = e.target.closest('[data-inc]');
+    if (inc) { app.ui.incidentId = +inc.dataset.inc; app.ui.decisionIdx = null; app.ui.sig = ''; updateAll(true); return; }
+    const dec = e.target.closest('[data-dec]');
+    if (dec) { app.ui.decisionIdx = +dec.dataset.dec; app.ui.sig = ''; updateAll(true); return; }
+    const ap = e.target.closest('[data-approve]');
+    if (ap) {
+      const S = app.cmp.v.S;
+      const inc = S.incidents.find((i) => i.id === app.ui.incidentId);
+      const ok = approve(S, app.cmp.v.ctx, app.ui.incidentId, +ap.dataset.approve);
+      if (!ok) return;
+      app.ui.decisionIdx = null; app.ui.sig = '';
+      if (ok === 'replanned') {
+        setPaused(true);
+        banner('The constellation changed after that plan was made, so Vantage planned again from the current state. Review the new decision and approve it.', 0);
+      } else {
+        // another incident may be waiting for its own approval: stay paused
+        // on it rather than running past it
+        const next = S.incidents.find((i) => i.state === 'awaiting-approval');
+        if (next) {
+          app.ui.incidentId = next.id;
+          setPaused(true);
+          banner(`${ok === 'escalated' ? `Planned again: no valid action was left for ${inc.satId}, so it is in safe mode and escalated to the operator. ` : ''}Decision waiting for your approval on ${next.satId}. The simulation is paused.`, 0);
+        } else if (ok === 'escalated') {
+          setPaused(false);
+          banner(`The constellation changed after that plan was made. Planning again found no valid action for ${inc.satId}, so it is in safe mode and escalated to the operator.`, 9000);
+        } else { setPaused(false); $('banner').hidden = true; }
+      }
+      updateAll(true);
+    }
+  });
+  $('pane-results').addEventListener('click', (e) => {
+    if (e.target.closest('[data-act="project"]')) startProjection();
+  });
+  $('log-filter').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-f]');
+    if (!b) return;
+    app.ui.logFilter = b.dataset.f;
+    for (const x of $('log-filter').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+    updateAll(true);
+  });
+}
+
+function globeFallback(el) {
+  el.innerHTML = '<p class="globe-off">The 3D view needs WebGL, which this browser has switched off. The simulation is still running: every panel, chart and result on this page is live. Pick satellites from the fleet list.</p>';
+  el.parentElement.dataset.noglobe = '1';
+  const noop = () => {};
+  return { update: noop, render: noop, follow: noop, stopFollow: noop, setRadiation: noop, setLinks: noop, userDragged: false, canvas: null };
+}
+
+async function boot() {
+  fillForms();
+  app.story = makeStory();
+  app.director = new Director(app);
+  Object.assign(app, { select, showTab, setSpeed, setHold, startProjection });
+  try {
+    app.globe = createGlobe($('globe'), { onPick: (i) => select(i) });
+  } catch (err) {
+    /* No WebGL (switched off, or a locked-down machine). The simulation does
+       not depend on the globe: say so, and run everything else. */
+    console.warn('Globe unavailable:', err && err.message);
+    app.globe = globeFallback($('globe'));
+  }
+  // the controls drive the simulator, so they stay inert until it exists
+  for (const el of document.querySelectorAll('.mc-left, .mc-right')) el.inert = true;
+  await loadHistory();
+  if (params.get('history') && ['corpus', 'off', 'corpus+local'].includes(params.get('history'))) app.history = params.get('history');
+  const preset = params.get('preset');
+  const seed = +params.get('seed');
+  syncScenarioForm();
+  $('loading').hidden = true;
+  if (preset && preset !== 'guided' || params.has('sandbox')) {
+    if (preset && PRESETS.some((p) => p.key === preset)) $('sc-preset').value = preset;
+    if (seed > 0) $('sc-seed').value = String(Math.floor(seed));
+    loadScenario();
+  } else {
+    startGuided();
+  }
+  wire();
+  for (const el of document.querySelectorAll('.mc-left, .mc-right')) el.inert = false;
+  requestAnimationFrame(frame);
+}
+
+boot();
