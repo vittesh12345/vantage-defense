@@ -520,12 +520,26 @@ function wire() {
   });
 }
 
+function globeFallback(el) {
+  el.innerHTML = '<p class="globe-off">The 3D view needs WebGL, which this browser has switched off. The simulation is still running: every panel, chart and result on this page is live. Pick satellites from the fleet list.</p>';
+  el.parentElement.dataset.noglobe = '1';
+  const noop = () => {};
+  return { update: noop, render: noop, follow: noop, stopFollow: noop, setRadiation: noop, setLinks: noop, userDragged: false, canvas: null };
+}
+
 async function boot() {
   fillForms();
   app.story = makeStory();
   app.director = new Director(app);
   Object.assign(app, { select, showTab, setSpeed, setHold, startProjection });
-  app.globe = createGlobe($('globe'), { onPick: (i) => select(i) });
+  try {
+    app.globe = createGlobe($('globe'), { onPick: (i) => select(i) });
+  } catch (err) {
+    /* No WebGL (switched off, or a locked-down machine). The simulation does
+       not depend on the globe: say so, and run everything else. */
+    console.warn('Globe unavailable:', err && err.message);
+    app.globe = globeFallback($('globe'));
+  }
   wire();
   await loadHistory();
   if (params.get('history') && ['corpus', 'off', 'corpus+local'].includes(params.get('history'))) app.history = params.get('history');

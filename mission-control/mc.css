@@ -37,6 +37,8 @@ body.mc { margin: 0; background: #07080a; color: var(--fg); font-family: var(--f
 .mc-center { position: relative; overflow: hidden; background: #000; min-height: 300px; }
 #globe { position: absolute; inset: 0; }
 .globe-canvas { display: block; cursor: grab; touch-action: none; }
+.globe-off { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px 15%; text-align: center; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--fg-muted); }
+.mc-center[data-noglobe] .mc-legend, .mc-center[data-noglobe] .mc-layers { display: none; }
 .globe-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .glabel { position: absolute; left: 0; top: 0; font-family: var(--font-mono); font-size: 11px; color: var(--fg); background: rgba(10, 12, 16, .78); border: 1px solid var(--rule-strong); border-radius: 2px; padding: 1px 5px; white-space: nowrap; transition: opacity .15s; }
 .glabel[data-cls="fault"] { border-color: var(--status-threat); color: var(--status-threat); }
@@ -260,4 +262,14 @@ body.mc { margin: 0; background: #07080a; color: var(--fg); font-family: var(--f
   .mc-top { gap: 8px; padding: 0 8px; }
   .mc-speed button[data-speed="1"], .mc-speed button[data-speed="120"] { display: none; }
   .mc-clock { display: none; }
+  /* A phone cannot overlay the story on the globe without hiding the globe:
+     the globe keeps its own screen-height block and the story follows it. */
+  .mc-center { height: auto; overflow: visible; }
+  #globe { position: relative; inset: auto; height: 50vh; min-height: 280px; }
+  .mc-story { position: static; width: auto; border-width: 1px 0; border-radius: 0; backdrop-filter: none; background: rgb(10, 12, 16); }
+  .mc-worlds { top: 8px; }
+  .mc-banner { bottom: auto; top: calc(max(50vh, 280px) - 44px); }
+  .story-steps { display: block; }
+  .story-steps span { display: none; }
+  .story-steps span[data-on="1"] { display: block; }
 }

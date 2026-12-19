@@ -475,6 +475,7 @@ body.approach-veiled .hero .wrap,body.approach-veiled #hdr{opacity:0}
 }
 @media(max-width:560px){
   .sec,.sec-wide{padding:var(--section-pad-tight) 0}
+  .page-head{padding-top:calc(var(--header-inset) + var(--header-height) + 40px)}
   .navlinks{left:0;right:0}
   .foot-top{grid-template-columns:1fr}
   .cap summary{grid-template-columns:auto minmax(0,1fr) auto}

@@ -89,7 +89,7 @@ function runChain(post) {
 /* ------------------------------------------------------------------ */
 /* 2. Incident database                                                 */
 /* ------------------------------------------------------------------ */
-const db = { all: [], view: [], sel: null };
+const db = { all: [], view: [], sel: null, dec: 0 };
 
 function filterDb() {
   const src = $('f-source').value, kind = $('f-kind').value, ven = $('f-vendor').value, st = $('f-state').value;
@@ -101,13 +101,23 @@ function filterDb() {
   if (!db.view.includes(db.sel)) show(db.view[0] || null);
 }
 
-function show(r) {
+function show(r, decIdx = 0) {
   db.sel = r;
+  db.dec = decIdx;
   for (const b of $('db-list').querySelectorAll('.db-row')) b.setAttribute('aria-selected', String(db.view[+b.dataset.i] === r));
   const el = $('db-detail');
   if (!r) { el.innerHTML = '<p class="rel-foot">Select an incident.</p>'; return; }
   const c = r.conditions || {};
-  const d = r.decisions && r.decisions.length ? r.decisions[r.decisions.length - 1] : null;
+  /* An incident can be decided more than once (the condition returned, a
+     spare failed to start). Every decision is shown, the first by default,
+     because the first one is the response; later ones are its follow-ups. */
+  const decs = r.decisions || [];
+  const d = decs.length ? decs[Math.min(decIdx, decs.length - 1)] : null;
+  const decTabs = decs.length > 1 ? `<div class="dec-tabs" role="group" aria-label="Decisions in this incident">${decs.map((x, k) => {
+    const s = x.options[x.selectedIndex] || {};
+    return `<button type="button" data-dec="${k}" aria-pressed="${k === decIdx}"><span>Decision ${k + 1} · ${clock(x.at)}</span><b>${esc(s.label || '')}${s.target ? ` to ${esc(s.target)}` : ''}</b></button>`;
+  }).join('')}</div>` : '';
+  const redecided = d && d.reason && d.reason !== 'initial' ? `<p class="rel-foot">Decided again because: ${esc(d.reason)}.</p>` : '';
   const o = r.outcome || {};
   const truth = r.truth ? `${(r.truth.faults || []).join(', ') || 'none'}${r.truth.matched === true ? ' · diagnosis matched' : r.truth.matched === false ? ' · diagnosis did not match' : ''}` : '--';
   const optRows = d ? optionOrder(d).map(({ op, i }) => {
@@ -116,7 +126,9 @@ function show(r) {
     const verdict = selected ? (d.noValid ? 'Selected as fallback' : 'Selected') : op.unavailable ? 'Not available' : fallback ? 'Fallback only' : op.valid ? 'Valid' : 'Rejected';
     const why = op.unavailable ? op.unavailable : !op.valid && op.violation && !fallback ? op.violation : fallback ? 'Used only when no other option is valid' : '';
     const showU = op.valid || selected;
-    return `<tr class="${selected ? 'sel' : ''}"><td>${esc(op.label)}${op.target ? ` to ${esc(op.target)}` : ''}${why ? `<small>${esc(why)}</small>` : ''}</td>
+    /* red only for a breached hard limit; a missing option is not a fault */
+    const tone = !op.unavailable && !fallback && !op.valid ? '' : ' class="na"';
+    return `<tr class="${selected ? 'sel' : ''}"><td>${esc(op.label)}${op.target ? ` to ${esc(op.target)}` : ''}${why ? `<small${tone}>${esc(why)}</small>` : ''}</td>
       <td>${esc(verdict)}</td><td>${op.pred ? pct(op.pred.reliability) : '--'}</td><td>${op.pred ? num(op.pred.energyWh) : '--'}</td><td>${op.pred ? (op.pred.recoverySec == null ? '> 30 min' : mins(op.pred.recoverySec)) : '--'}</td><td>${showU && op.utility != null ? op.utility.toFixed(1) : '--'}</td></tr>`;
   }).join('') : '';
   const sims = similar(r, db.all, 3);
@@ -134,7 +146,8 @@ function show(r) {
       <div><span>Heat path vs datasheet</span><b>${num(c.RjpRatio, 2)}x</b></div><div><span>Light</span><b>${c.sunlit ? 'Sunlit' : 'Eclipse'}</b></div><div><span>Workloads</span><b>${esc((c.workloads || []).map((w) => `${w.name} (${w.verif})`).join(', ') || 'none')}</b></div>
     </div>
     ${r.precursors && r.precursors.length ? `<ul style="margin-top:12px">${r.precursors.slice(-5).map((p) => `<li><span class="mono">${clock(p.t)}</span> ${esc(p.detail)}</li>`).join('')}</ul>` : ''}
-    <h4>Actions evaluated${d && d.learnedApplied ? ' · using incident history' : ' · datasheet only'}</h4>
+    <h4>Actions evaluated${decs.length > 1 ? ` · ${decs.length} decisions` : ''}${d && d.learnedApplied ? ' · using incident history' : ' · datasheet only'}</h4>
+    ${decTabs}${redecided}
     ${d ? `<div style="overflow-x:auto"><table class="opt-table"><thead><tr><th>Option</th><th>Verdict</th><th>Reliability</th><th>Energy Wh</th><th>Recovery</th><th>Utility</th></tr></thead><tbody>${optRows}</tbody></table></div>
       <ul style="margin-top:12px">${(d.rationale || []).slice(0, 3).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '<p class="rel-foot">No decision recorded.</p>'}
     <h4>What was done, and what happened</h4>
@@ -279,6 +292,8 @@ async function boot() {
   for (const id of ['f-source', 'f-kind', 'f-vendor', 'f-state']) $(id).addEventListener('change', filterDb);
   $('db-list').addEventListener('click', (e) => { const b = e.target.closest('.db-row'); if (b) show(db.view[+b.dataset.i]); });
   $('db-detail').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-dec]');
+    if (t) { show(db.sel, +t.dataset.dec); return; }
     const b = e.target.closest('[data-sim]');
     if (!b) return;
     const r = db.all.find((x) => x.id === b.dataset.sim);
