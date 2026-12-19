@@ -4,7 +4,6 @@
 .rel-cta { display: flex; gap: var(--spacing-12); flex-wrap: wrap; margin-top: var(--spacing-32); }
 .rel-foot { margin-top: var(--spacing-16); font-size: 12px; color: var(--fg-faint); max-width: 90ch; line-height: 1.5; }
 .h3 { font-weight: 600; color: var(--fg); font-size: 26px; letter-spacing: var(--tracking-tight); line-height: 1.15; margin: 0 0 var(--spacing-12); }
-.tag-sim { font-family: var(--font-mono); font-size: var(--text-micro); letter-spacing: .12em; padding: 2px 6px; border: 1px dashed var(--rule-strong); border-radius: 2px; color: var(--fg-muted); }
 
 /* --- chain ------------------------------------------------------------- */
 .chain-grid { list-style: none; margin: var(--spacing-48) 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; background: var(--rule-strong); border: 1px solid var(--rule-strong); border-radius: var(--radius-sm); overflow: hidden; counter-reset: step; }
@@ -92,12 +91,6 @@
 .moat-hard b { font-weight: 600; }
 .moat-note { margin-top: var(--spacing-24); color: var(--fg-muted); font-size: 15px; max-width: 80ch; line-height: 1.55; }
 .moat-note b { color: var(--fg); font-weight: 500; }
-.odc { margin-top: var(--spacing-48); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-16); }
-.odc > div { border-top: 1px solid var(--rule-strong); padding-top: var(--spacing-20); }
-.odc h3 { font-size: 20px; font-weight: 600; margin: 10px 0 8px; }
-.odc p { color: var(--fg-muted); font-size: 14.5px; line-height: 1.55; }
-.lbl-now, .lbl-future { font-family: var(--font-mono); font-size: var(--text-micro); letter-spacing: .12em; text-transform: uppercase; padding: 3px 7px; border-radius: 2px; border: 1px solid var(--rule-strong); color: var(--fg-muted); }
-.lbl-future { border-style: dashed; }
 .labels { margin: var(--spacing-48) 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--spacing-16); }
 .labels div { border-top: 1px solid var(--rule-strong); padding-top: var(--spacing-16); }
 .labels dt { font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--fg); margin-bottom: 8px; }
@@ -112,7 +105,7 @@
   .db-body { grid-template-columns: 1fr; }
   .db-list { max-height: 320px; border-right: 0; border-bottom: 1px solid var(--rule); }
   .db-filters { grid-template-columns: 1fr 1fr; }
-  .moat, .odc { grid-template-columns: 1fr; }
+  .moat { grid-template-columns: 1fr; }
   .db-detail .kv { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 560px) {

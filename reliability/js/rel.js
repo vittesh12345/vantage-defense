@@ -8,6 +8,9 @@ import { presetConfig, GUIDED } from '../../sim/scenarios.js';
 import { IncidentStore, similar, actionStats } from '../../sim/incidents.js';
 import { INCIDENT_KINDS } from '../../sim/vantage.js';
 import { ACTIONS } from '../../sim/decision.js';
+import { PROFILES } from '../../sim/hardware.js';
+
+const SPARE_DS = PROFILES.B.datasheet.backup.pStart;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -212,7 +215,7 @@ function learning(exp, post) {
   const cards = [
     { title: 'Vendor A upset rate', unit: 'x datasheet', desc: 'Silent corruptions per particle hit on the commercial GPU, relative to ground test.', mean: cv.map((p) => p.A.seuScale), lo: cv.map((p) => p.A.seuCI[0]), hi: cv.map((p) => p.A.seuCI[1]), truth: T.vendors.A.seuScale, ds: 1, y: [0.3, 2.2], fmt: (v) => `${v.toFixed(2)}x` },
     { title: 'Vendor A reboot time', unit: 'x datasheet', desc: 'Watchdog recovery after a processor hang, relative to the datasheet figure.', mean: cv.map((p) => p.A.rebootScale), lo: null, hi: null, truth: T.vendors.A.rebootScale, ds: 1, y: [0.6, 2.0], fmt: (v) => `${v.toFixed(2)}x` },
-    { title: 'Vendor B spare start', unit: 'probability', desc: 'Chance the cold-spare processor starts when asked. Datasheet: 98%.', mean: cv.map((p) => p.B.backupPStart), lo: cv.map((p) => p.B.backupCI[0]), hi: cv.map((p) => p.B.backupCI[1]), truth: T.vendors.B.backupPStart, ds: 0.98, y: [0.5, 1.0], fmt: (v) => pct(v) },
+    { title: 'Vendor B spare start', unit: 'probability', desc: `Chance the cold-spare processor starts when asked. Datasheet: ${pct(SPARE_DS)}.`, mean: cv.map((p) => p.B.backupPStart), lo: cv.map((p) => p.B.backupCI[0]), hi: cv.map((p) => p.B.backupCI[1]), truth: T.vendors.B.backupPStart, ds: SPARE_DS, y: [0.5, 1.0], fmt: (v) => pct(v) },
     { title: 'Long-range link drops', unit: 'x model', desc: 'Crosslink drop rate beyond 4,000 km, relative to the link model.', mean: cv.map((p) => p.link.hazardScaleLong), lo: cv.map((p) => p.link.ci[0]), hi: cv.map((p) => p.link.ci[1]), truth: T.link.hazardScaleLong, ds: 1, y: [0.3, 3.2], fmt: (v) => `${v.toFixed(2)}x` },
   ];
   const last = cv[cv.length - 1];
@@ -286,7 +289,7 @@ async function boot() {
   learning(exp, post);
   if (post && post.posterior) {
     const A = post.posterior.vendors.A, B = post.posterior.vendors.B;
-    $('moat-note').innerHTML = `In this simulation, ${post.records} recorded incidents taught Vantage that Vendor A's accelerator upsets <b>${A.seuScale.toFixed(2)}x</b> as often in orbit as its ground test says and recovers from a hang <b>${A.rebootScale.toFixed(2)}x</b> slower, and that Vendor B's cold spare starts <b>${pct(B.backupPStart)}</b> of the time, not the 98% on its datasheet. A competitor with the same software and no record would be deciding on the datasheet. In orbit, numbers like these come only from flying the hardware and recording what happened.`;
+    $('moat-note').innerHTML = `In this simulation, ${post.records} recorded incidents taught Vantage that Vendor A's accelerator upsets <b>${A.seuScale.toFixed(2)}x</b> as often in orbit as its ground test says and recovers from a hang <b>${A.rebootScale.toFixed(2)}x</b> slower, and that Vendor B's cold spare starts <b>${pct(B.backupPStart)}</b> of the time, not the ${pct(SPARE_DS)} on its datasheet. A competitor with the same software and no record would be deciding on the datasheet. In orbit, numbers like these come only from flying the hardware and recording what happened.`;
   }
   setTimeout(() => runChain(post ? post.posterior : null), 30);
 }

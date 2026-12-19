@@ -49,6 +49,17 @@ export function buildFleet(el, S, onSelect) {
   }
 }
 
+/* One line per satellite: junction and load, or what the processor is doing
+   instead of computing. Shared with the homepage's live panel. */
+export function tileText(sat) {
+  if (sat.mode === 'tripped') return 'TRIP';
+  if (sat.mode === 'off') return sat.offReason === 'shed' ? 'SHED' : sat.offReason === 'safe' ? 'SAFE' : 'OFF';
+  if (sat.mode === 'rebooting') return 'REBOOT';
+  if (sat.mode === 'power-cycle') return 'POWER CYCLE';
+  if (sat.mode === 'backup' || sat.mode === 'backup-start') return `${sat.tm.Tj.toFixed(0)}° SPARE`;
+  return `${sat.tm.Tj.toFixed(0)}° ${Math.round(sat.tm.util * 100)}%`;
+}
+
 export function updateFleet(el, S, status, selected) {
   for (const b of el.querySelectorAll('.tile')) {
     const sat = S.sats[+b.dataset.idx];
@@ -58,12 +69,7 @@ export function updateFleet(el, S, status, selected) {
     if (b.getAttribute('aria-selected') !== sel) b.setAttribute('aria-selected', sel);
     const rad = sat.flux.total >= 5 ? '1' : '0';
     if (b.dataset.rad !== rad) b.dataset.rad = rad;
-    let txt;
-    if (sat.mode === 'tripped') txt = 'TRIP';
-    else if (sat.mode === 'off') txt = sat.offReason === 'shed' ? 'SHED' : sat.offReason === 'safe' ? 'SAFE' : 'OFF';
-    else if (sat.mode === 'rebooting') txt = 'REBOOT';
-    else if (sat.mode === 'backup' || sat.mode === 'backup-start') txt = `${sat.tm.Tj.toFixed(0)}° SPARE`;
-    else txt = `${sat.tm.Tj.toFixed(0)}° ${Math.round(sat.tm.util * 100)}%`;
+    const txt = tileText(sat);
     const em = b.querySelector('em');
     if (em.textContent !== txt) em.textContent = txt;
     b.title = `${sat.id} · Vendor ${sat.vendor} · ${sat.note || 'nominal'}`;
