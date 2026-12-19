@@ -8,3 +8,4 @@ Desktop.ini
 
 # Audit tool output, not site content
 .impeccable/
+tests/out/
