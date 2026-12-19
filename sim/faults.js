@@ -93,6 +93,8 @@ export function applyFault(S, f, emit) {
       break;
     case 'latchup':
       if (sat.P.selSusceptible === false) { rec.noEffect = 'hardware is latch-up immune'; break; }
+      // an unpowered processor cannot latch up
+      if (sat.mode === 'off' || sat.mode === 'tripped' || sat.mode === 'power-cycle') { rec.noEffect = 'processor rail is unpowered'; break; }
       sat.latchW = params.watts;
       break;
     case 'array':

@@ -53,6 +53,7 @@ export class Director {
     this.probeMs = performance.now() - t0;
     this.focus = focus;
     this.act = 0;
+    this.pending = null; // nothing queued from a previous run
     this.wall = 0;
     this.actWall = 0;
     this.active = true;

@@ -4,7 +4,21 @@
    particle-flux field is a data colour for radiation only. */
 
 html, body { height: 100%; }
-body.mc { margin: 0; background: #07080a; color: var(--fg); font-family: var(--font-sans); overflow: hidden; }
+body.mc {
+  /* Mission Control's own surfaces, on top of the shared dark tokens */
+  --mc-deep: #07080a;                 /* page behind the panels */
+  --mc-space: #000;                   /* the globe: space */
+  --mc-glass: rgba(10, 12, 16, .88);  /* panels floating over the globe */
+  --mc-glass-soft: rgba(10, 12, 16, .8);
+  --mc-glass-solid: rgb(10, 12, 16);
+  --mc-flux: #b48cff;                 /* particle flux: a data colour for radiation only */
+  --mc-hover: #ffffff;                /* primary button hover, one step above --fg */
+  margin: 0; background: var(--mc-deep); color: var(--fg); font-family: var(--font-sans); overflow: hidden;
+}
+/* stacked controls, on the shared spacing scale */
+.mc .mt-4 { margin-top: var(--spacing-4); }
+.mc .mt-8 { margin-top: var(--spacing-8); }
+.mc .mt-12 { margin-top: var(--spacing-12); }
 .mc * { box-sizing: border-box; }
 .mc .mono, .mc .num, .mc-box h2, .mc .lbl, .mc button, .mc select, .mc input { font-family: var(--font-mono); }
 .mc button, .mc select, .mc input { font-size: 12px; color: var(--fg); }
@@ -34,13 +48,13 @@ body.mc { margin: 0; background: #07080a; color: var(--fg); font-family: var(--f
 .mc-left, .mc-right { background: var(--bg); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; }
 .mc-left { border-right: 1px solid var(--rule); }
 .mc-right { border-left: 1px solid var(--rule); display: flex; flex-direction: column; overflow: hidden; }
-.mc-center { position: relative; overflow: hidden; background: #000; min-height: 300px; }
+.mc-center { position: relative; overflow: hidden; background: var(--mc-space); min-height: 300px; }
 #globe { position: absolute; inset: 0; }
 .globe-canvas { display: block; cursor: grab; touch-action: none; }
 .globe-off { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px 15%; text-align: center; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--fg-muted); }
 .mc-center[data-noglobe] .mc-legend, .mc-center[data-noglobe] .mc-layers { display: none; }
 .globe-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.glabel { position: absolute; left: 0; top: 0; font-family: var(--font-mono); font-size: 11px; color: var(--fg); background: rgba(10, 12, 16, .78); border: 1px solid var(--rule-strong); border-radius: 2px; padding: 1px 5px; white-space: nowrap; transition: opacity .15s; }
+.glabel { position: absolute; left: 0; top: 0; font-family: var(--font-mono); font-size: 11px; color: var(--fg); background: var(--mc-glass-soft); border: 1px solid var(--rule-strong); border-radius: 2px; padding: 1px 5px; white-space: nowrap; transition: opacity .15s; }
 .glabel[data-cls="fault"] { border-color: var(--status-threat); color: var(--status-threat); }
 .glabel[data-cls="watch"] { border-color: var(--status-watch); color: var(--status-watch); }
 
@@ -65,7 +79,7 @@ body.mc { margin: 0; background: #07080a; color: var(--fg); font-family: var(--f
 .tile .t2 em { font-style: normal; }
 .tile[data-st="watch"] .t2 em { color: var(--status-watch); }
 .tile[data-st="fault"] .t2 em { color: var(--status-threat); }
-.tile .rad { position: absolute; right: 4px; bottom: 4px; width: 5px; height: 5px; border-radius: 50%; background: #b48cff; opacity: 0; }
+.tile .rad { position: absolute; right: 4px; bottom: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--mc-flux); opacity: 0; }
 .tile[data-rad="1"] .rad { opacity: 1; }
 
 /* --- forms ------------------------------------------------------------- */
@@ -76,13 +90,13 @@ body.mc { margin: 0; background: #07080a; color: var(--fg); font-family: var(--f
 .btn { min-height: 44px; padding: 0 14px; border-radius: 4px; border: 1px solid var(--rule-strong); background: var(--bg-2); color: var(--fg); cursor: pointer; letter-spacing: .06em; text-transform: uppercase; font-size: 11.5px; }
 .btn:hover { border-color: var(--fg-muted); }
 .mc .btn-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-.mc .btn-primary:hover { background: #ffffff; }
+.mc .btn-primary:hover { background: var(--mc-hover); }
 .btn-block { width: 100%; }
 .btn[disabled] { opacity: .45; cursor: not-allowed; }
 .mc-flash { font-family: var(--font-mono); font-size: 11px; color: var(--fg-muted); min-height: 16px; margin-top: 6px; }
 
 /* --- story overlay ----------------------------------------------------- */
-.mc-story { position: absolute; left: 16px; top: 16px; width: min(480px, calc(100% - 200px)); background: rgba(10, 12, 16, .88); border: 1px solid var(--rule-strong); border-radius: 4px; padding: 14px 16px 12px; backdrop-filter: blur(6px); z-index: 3; }
+.mc-story { position: absolute; left: 16px; top: 16px; width: min(480px, calc(100% - 200px)); background: var(--mc-glass); border: 1px solid var(--rule-strong); border-radius: 4px; padding: 14px 16px 12px; backdrop-filter: blur(6px); z-index: 3; }
 .mc-story[hidden] { display: none; }
 .story-head { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--fg-faint); }
 .story-head .clock { margin-left: auto; color: var(--fg-muted); letter-spacing: .04em; }
@@ -108,23 +122,23 @@ body.mc { margin: 0; background: #07080a; color: var(--fg); font-family: var(--f
 .chain div:last-child { border-right: 0; }
 .chain div span { display: block; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-faint); }
 .chain div b { display: block; font-family: var(--font-mono); font-size: 13px; font-weight: 500; margin-top: 2px; }
-.chain div[data-on="1"] { background: rgba(255, 202, 22, .07); }
+.chain div[data-on="1"] { background: color-mix(in srgb, var(--status-watch) 7%, transparent); }
 .chain div[data-on="1"] b { color: var(--status-watch); }
-.chain div[data-on="2"] { background: rgba(255, 107, 95, .08); }
+.chain div[data-on="2"] { background: color-mix(in srgb, var(--status-threat) 8%, transparent); }
 .chain div[data-on="2"] b { color: var(--status-threat); }
 
 /* globe chrome */
 .mc-legend { position: absolute; left: 16px; bottom: 14px; display: flex; flex-wrap: wrap; gap: 6px 14px; font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-muted); z-index: 2; pointer-events: none; max-width: calc(100% - 330px); }
 .mc-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
 .mc-layers { position: absolute; right: 14px; bottom: 12px; display: flex; gap: 6px; z-index: 2; }
-.mc-layers button, .mc-worlds button { min-height: 36px; padding: 0 10px; background: rgba(10, 12, 16, .82); border: 1px solid var(--rule-strong); border-radius: 3px; cursor: pointer; color: var(--fg-muted); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; }
+.mc-layers button, .mc-worlds button { min-height: 36px; padding: 0 10px; background: var(--mc-glass-soft); border: 1px solid var(--rule-strong); border-radius: 3px; cursor: pointer; color: var(--fg-muted); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; }
 .mc-layers button[aria-pressed="true"], .mc-worlds button[aria-pressed="true"] { color: var(--fg); border-color: var(--fg-muted); }
 .mc-worlds { position: absolute; right: 14px; top: 14px; display: flex; flex-direction: column; gap: 0; z-index: 2; width: 158px; }
 .mc-worlds button { border-radius: 0; margin-top: -1px; text-align: left; }
 .mc-worlds button:first-child { border-radius: 3px 3px 0 0; margin-top: 0; }
 .mc-worlds button:last-child { border-radius: 0 0 3px 3px; }
 .mc-worlds-h { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--fg-faint); margin: 0 0 4px; }
-.mc-banner { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); font-family: var(--font-mono); font-size: 11.5px; padding: 6px 10px; background: rgba(10, 12, 16, .88); border: 1px solid var(--rule-strong); border-radius: 3px; color: var(--fg-muted); z-index: 2; white-space: nowrap; }
+.mc-banner { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); text-align: center; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.5; padding: 6px 10px; background: var(--mc-glass); border: 1px solid var(--rule-strong); border-radius: 3px; color: var(--fg-muted); z-index: 2; }
 .mc-banner[hidden] { display: none; }
 
 /* --- right panel ------------------------------------------------------- */
@@ -236,7 +250,7 @@ body.mc { margin: 0; background: #07080a; color: var(--fg); font-family: var(--f
 
 .honesty { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-faint); line-height: 1.5; padding: 12px 14px 18px; }
 .honesty b { color: var(--fg-muted); font-weight: 500; }
-.loading { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-mono); font-size: 12px; color: var(--fg-muted); background: #000; z-index: 4; }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-mono); font-size: 12px; color: var(--fg-muted); background: var(--mc-space); z-index: 4; }
 .loading[hidden] { display: none; }
 .nojs { padding: 40px; max-width: 640px; margin: 0 auto; color: var(--fg-muted); }
 
@@ -266,9 +280,10 @@ body.mc { margin: 0; background: #07080a; color: var(--fg); font-family: var(--f
      the globe keeps its own screen-height block and the story follows it. */
   .mc-center { height: auto; overflow: visible; }
   #globe { position: relative; inset: auto; height: 50vh; min-height: 280px; }
-  .mc-story { position: static; width: auto; border-width: 1px 0; border-radius: 0; backdrop-filter: none; background: rgb(10, 12, 16); }
+  .mc-story { position: static; width: auto; border-width: 1px 0; border-radius: 0; backdrop-filter: none; background: var(--mc-glass-solid); }
   .mc-worlds { top: 8px; }
-  .mc-banner { bottom: auto; top: calc(max(50vh, 280px) - 44px); }
+  /* bottom edge pinned above the globe's lower edge, so longer notes grow upward */
+  .mc-banner { bottom: auto; top: calc(max(50vh, 280px) - 18px); transform: translate(-50%, -100%); }
   .story-steps { display: block; }
   .story-steps span { display: none; }
   .story-steps span[data-on="1"] { display: block; }

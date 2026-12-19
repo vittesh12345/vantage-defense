@@ -365,6 +365,14 @@ export function approve(S, ctx, incId, optionIndex = null) {
   const idx = optionIndex ?? decision.options.indexOf(decision.selected);
   const opt = decision.options[idx];
   if (!opt || opt.unavailable) return false;
+  if (S.t !== decision.at) {
+    // the simulation moved on after this plan was made (the operator resumed,
+    // or injected a fault): its route, workloads and deadlines may be stale.
+    // Plan again from the live state and wait for a fresh approval.
+    inc.pending = null;
+    runDecision(S, ctx, inc, 'Re-planned before approval: the situation changed after the decision');
+    return 'replanned';
+  }
   rec.override = idx !== decision.options.indexOf(decision.selected) ? { index: idx, action: opt.action } : null;
   inc.pending = null;
   execute(S, ctx, inc, opt, rec);
@@ -379,11 +387,18 @@ function execute(S, ctx, inc, opt, rec) {
   } else {
     applyAction(S, ctx, sat, { ...opt, incidentId: inc.id });
   }
+  // the executed option (an operator may override the recommendation) is the
+  // one whose workloads and prediction the outcome is measured against; the
+  // recommendation stays in the decision record for audit
+  inc.focusWids = opt.wids || [];
   const act = {
     t: S.t, action: opt.action, label: opt.label, target: opt.target ?? null, wid: opt.wid ?? null,
     predicted: compactPred(opt.pred), status: 'executing', doneAt: null, failReason: null,
   };
-  if (opt.action === 'transfer') act.tid = S.transfers[S.transfers.length - 1].id;
+  if (opt.action === 'transfer') {
+    const tr = S.transfers.filter((x) => x.incidentId === inc.id && x.wid === opt.wid && x.start === S.t).pop();
+    act.tid = tr ? tr.id : null;
+  }
   // temporary measures only count as a resolution once they have ended
   if (opt.action === 'reduce') act.holdUntil = sat.capUntil;
   else if (opt.action === 'repeat') act.holdUntil = Math.max(...S.wls.filter((w) => w.host === sat.idx && w.lockUntil != null).map((w) => w.lockUntil), S.t);
@@ -410,9 +425,17 @@ function actionProgress(S, sat, act) {
     case 'backup':
       if (sat.mode === 'backup') return 'done';
       if (sat.mode === 'backup-start') return 'executing';
-      act.failReason = 'Spare processor failed to start';
-      sat.est.backupKnownDead = true;
-      (sat.est.backupLog || (sat.est.backupLog = [])).push({ t: S.t, ok: false });
+      if (sat.backupStart && sat.backupStart.t >= act.t && !sat.backupStart.ok) {
+        // the spare reported a failed start sequence: hardware evidence
+        act.failReason = 'Spare processor failed to start';
+        sat.est.backupKnownDead = true;
+        (sat.est.backupLog || (sat.est.backupLog = [])).push({ t: S.t, ok: false });
+      } else {
+        // the start never finished (the bus shed the payload, for one): says
+        // nothing about the spare, so it is neither ruled out nor learned from
+        act.failReason = 'Spare start interrupted before it finished';
+        act.interrupted = true;
+      }
       return 'failed';
     case 'power-cycle':
       return sat.mode === 'power-cycle' ? 'executing' : 'done';
@@ -528,7 +551,8 @@ function monitor(S, ctx, inc) {
 function measureOutcome(S, inc, state) {
   const sat = S.sats[inc.sat];
   const dec = inc.decisions[inc.decisions.length - 1];
-  const pred = dec && dec.selected ? dec.selected.pred : null;
+  const lastAct = inc.actions[inc.actions.length - 1];
+  const pred = lastAct && lastAct.predicted ? lastAct.predicted : (dec && dec.selected ? dec.selected.pred : null);
   const focus = new Set(inc.focusWids || []);
   let lost = 0, corrupt = 0, arrived = 0, delivered = 0, caught = 0;
   for (const w of S.wls) {
@@ -582,7 +606,9 @@ function collectEvidence(S, inc) {
   const exp = e.sdcExp - e.mark.exp;
   const reboots = e.reboots.slice(e.mark.reboots);
   e.mark = { obs: sat.counters.sdcCaught, exp: e.sdcExp, reboots: e.reboots.length };
-  const backup = inc.actions.filter((a) => a.action === 'backup' && (a.status === 'done' || a.status === 'failed')).map((a) => a.status === 'done');
+  // spare starts that finished, either way (an interrupted start is not
+  // evidence about the spare)
+  const backup = inc.actions.filter((a) => a.action === 'backup' && !a.interrupted && (a.status === 'done' || a.status === 'failed')).map((a) => a.status === 'done');
   let drops = 0, expDrops = 0, xfers = 0;
   for (const tr of S.transfers) {
     if (tr.incidentId !== inc.id) continue;

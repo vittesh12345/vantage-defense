@@ -28,6 +28,19 @@ const DRAIN_SEC = 180;   // the scheduler works a backlog off over ~3 minutes
 const BACKUP_SEU_SCALE = 0.05; // the cold spare is radiation-hardened
 
 export const COMPUTING = new Set(['primary', 'backup']);
+/* Modes in which the processor rail is unpowered. Removing power clears a
+   latch-up, so no latch-up current can flow in these. */
+export const RAIL_OFF = new Set(['off', 'tripped', 'power-cycle']);
+
+/* A crash loses the input being processed, if there is one: it leaves the
+   buffer and is counted as lost, so every input is counted exactly once
+   (arrived = delivered + still buffered + lost). */
+export function loseInFlight(w) {
+  const l = Math.min(1, Math.max(0, w.backlog));
+  w.lost += l;
+  w.backlog -= l;
+  return l;
+}
 
 export function capacityCU(sat, P) {
   if (sat.mode === 'primary') return P.capCU;
@@ -64,6 +77,8 @@ export function advanceModes(ctx, sat, P, wls) {
     let ok;
     if (ctx.expected) ok = true; // success probability is carried separately in look-ahead
     else ok = !sat.backupDead && rand(ctx.seed, sat.idx, ctx.k, CH.BACKUP_START) < P.backup.pStart;
+    // the spare reports how its start sequence ended (telemetry)
+    sat.backupStart = { t, ok };
     if (ok) {
       sat.mode = 'backup';
       sat.onBackup = true;
@@ -146,8 +161,9 @@ export function computeStep(ctx, sat, P, wls) {
       if (w.weightsBad) w.corrupt += done; // common-mode: redundancy cannot see it
       if (ctx.expected) {
         // expected-mode expected crash losses
-        const sefi = upsetMean * P.fSefi;
+        const sefi = Math.min(w.backlog, upsetMean * P.fSefi);
         w.lost += sefi;
+        w.backlog -= sefi;
       }
     }
 
@@ -160,9 +176,14 @@ export function computeStep(ctx, sat, P, wls) {
           const share = w.alloc / totalAlloc;
           const cov = VERIF[w.verif].coverage;
           const e = sdc * share;
-          w.hUndet = (w.hUndet || 0) + e * (1 - cov);
           w.caught += e * cov;
-          if (!VERIF[w.verif].corrects) w.backlog += e * cov;
+          if (!VERIF[w.verif].corrects) {
+            // a result that fails its check is rejected and recomputed:
+            // it is not a delivery
+            const r = Math.min(w.delivered, e * cov);
+            w.delivered -= r;
+            w.backlog += r;
+          }
           w.corrupt += e * (1 - cov);
         }
       }
@@ -174,7 +195,7 @@ export function computeStep(ctx, sat, P, wls) {
         if (uk < P.fSefi) {
           // functional interrupt: the processor hangs and the watchdog reboots it
           sat.counters.sefi += 1;
-          for (const w of running) w.lost += Math.min(1, w.backlog + 1);
+          for (const w of running) loseInFlight(w);
           sat.mode = 'rebooting';
           sat.modeUntil = ctx.t + P.rebootSec;
           ctx.emit('compute:sefi', sat, { rebootSec: P.rebootSec });
@@ -188,7 +209,12 @@ export function computeStep(ctx, sat, P, wls) {
           if (rand(ctx.seed, sat.idx, ctx.k, CH.UPSET_DETECT * 1000 + j) < cov) {
             w.caught += 1;
             sat.counters.sdcCaught += 1;
-            if (!VERIF[w.verif].corrects) w.backlog += 1;
+            if (!VERIF[w.verif].corrects) {
+              // rejected and recomputed: the failed attempt is not a delivery
+              const r = Math.min(1, w.delivered);
+              w.delivered -= r;
+              w.backlog += r;
+            }
             ctx.emit('compute:sdc-caught', sat, { wid: w.id, verif: w.verif });
           } else {
             w.corrupt += 1;
@@ -272,7 +298,7 @@ export function protectionStep(ctx, sat, P, wls) {
       sat.throttled = false;
       sat.counters.trips += 1;
       sat.health = Math.max(0, sat.health - AGING.tripDamage);
-      for (const w of wls) if (w.host === sat.idx && w.state === 'run') w.lost += Math.min(1, w.backlog + 1);
+      for (const w of wls) if (w.host === sat.idx && w.state === 'run') loseInFlight(w);
       ctx.emit('thermal:trip', sat, { Tj: sat.Tj });
     }
   }
@@ -281,7 +307,7 @@ export function protectionStep(ctx, sat, P, wls) {
     sat.latchW = 0;
     sat.mode = 'power-cycle';
     sat.modeUntil = ctx.t + 20;
-    for (const w of wls) if (w.host === sat.idx && w.state === 'run') w.lost += Math.min(1, w.backlog + 1);
+    for (const w of wls) if (w.host === sat.idx && w.state === 'run') loseInFlight(w);
     ctx.emit('power:overcurrent-trip', sat);
   }
 }
@@ -320,5 +346,8 @@ export function stepSatellite(ctx, sat, P, wls) {
   powerStep(ctx, sat, P);
   thermalStep(ctx, sat, P);
   protectionStep(ctx, sat, P, wls);
+  // a rail that is off (undervoltage shed, thermal trip, safe mode, power
+  // cycle) carries no current, and losing power clears a latch-up
+  if (RAIL_OFF.has(sat.mode)) sat.latchW = 0;
   agingStep(ctx, sat);
 }

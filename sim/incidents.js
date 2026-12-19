@@ -37,7 +37,7 @@ export function lessons(inc) {
   const last = inc.decisions[inc.decisions.length - 1];
   const sel = last && last.selected;
   for (const a of inc.actions) {
-    if (a.status === 'failed' && a.action === 'backup') {
+    if (a.status === 'failed' && a.action === 'backup' && !a.interrupted) {
       const ds = PROFILES[inc.vendor].datasheet.backup;
       out.push(`Spare processor failed to start. The datasheet gives ${Math.round((ds ? ds.pStart : 0) * 100)}% start reliability; this failure is recorded against Vendor ${inc.vendor} spares and lowers the estimate future decisions use.`);
     }
@@ -102,7 +102,7 @@ export function toRecord(inc, meta = {}) {
       at: d.at, reason: d.reason, kind: d.kind, noValid: d.noValid, priorities: d.priorities,
       learnedApplied: d.learnedApplied, rationale: d.rationale, selectedIndex: d.selectedIndex, options: opts(d),
     })),
-    actions: inc.actions.map((a) => ({ t: a.t, action: a.action, label: a.label, target: a.target != null ? satName(a.target) : null, status: a.status, doneAt: a.doneAt, failReason: a.failReason })),
+    actions: inc.actions.map((a) => ({ t: a.t, action: a.action, label: a.label, target: a.target != null ? satName(a.target) : null, status: a.status, doneAt: a.doneAt, failReason: a.failReason, ...(a.interrupted ? { interrupted: true } : {}) })),
     outcome: inc.outcome ? {
       success: inc.outcome.success, recoverySec: inc.outcome.recoverySec, peakTj: r1(inc.outcome.peakTj), tripped: inc.outcome.tripped,
       focusLost: r1(inc.outcome.focus && inc.outcome.focus.lost), focusCorrupt: r1(inc.outcome.focus && inc.outcome.focus.corrupt),
@@ -189,23 +189,45 @@ export function actionStats(records) {
 /* Browser persistence for incidents generated on this device.          */
 /* ------------------------------------------------------------------ */
 
+/* The browser's storage, or null. Just reading `localStorage` throws when
+   the browser blocks storage for the site, so it is read inside a try. */
+function browserStorage() {
+  try { return typeof localStorage !== 'undefined' && localStorage ? localStorage : null; } catch { return null; }
+}
+
 export class IncidentStore {
   constructor(storage) {
-    this.storage = storage !== undefined ? storage : (typeof localStorage !== 'undefined' ? localStorage : null);
+    this.storage = storage !== undefined ? storage : browserStorage();
+    // false: records live for this visit only (no storage available)
+    this.persistent = !!this.storage;
     this.records = [];
     this.load();
   }
-  load() {
-    if (!this.storage) return;
+  read() {
+    if (!this.storage) return null;
     try {
       const raw = this.storage.getItem(STORE_KEY);
       const arr = raw ? JSON.parse(raw) : [];
-      this.records = Array.isArray(arr) ? arr.filter((r) => r && r.schema === SCHEMA) : [];
-    } catch { this.records = []; }
+      return Array.isArray(arr) ? arr.filter((r) => r && r.schema === SCHEMA) : [];
+    } catch { return null; }
   }
+  load() {
+    const arr = this.read();
+    if (arr) this.records = arr;
+  }
+  /* Merge with what is stored now, by record id, then apply the cap and
+     write once. Another tab may have added records since this one loaded;
+     writing this tab's snapshot over them would erase them. */
   save() {
     if (!this.storage) return;
-    try { this.storage.setItem(STORE_KEY, JSON.stringify(this.records.slice(-STORE_CAP))); } catch { /* quota: keep in memory */ }
+    const merged = this.read() || [];
+    const have = new Set(merged.map((r) => r.id));
+    for (const r of this.records) if (!have.has(r.id)) { merged.push(r); have.add(r.id); }
+    const kept = merged.slice(-STORE_CAP);
+    try {
+      this.storage.setItem(STORE_KEY, JSON.stringify(kept));
+      this.records = kept;
+    } catch { /* quota: keep in memory */ }
   }
   add(rec) {
     if (this.records.some((r) => r.id === rec.id)) return;
@@ -213,7 +235,11 @@ export class IncidentStore {
     if (this.records.length > STORE_CAP) this.records.splice(0, this.records.length - STORE_CAP);
     this.save();
   }
-  clear() { this.records = []; this.save(); }
+  clear() {
+    this.records = [];
+    if (!this.storage) return;
+    try { this.storage.setItem(STORE_KEY, '[]'); } catch { /* nothing stored */ }
+  }
   all() { return this.records.slice(); }
   exportJSON() { return JSON.stringify({ schema: SCHEMA, simulated: true, exported: this.records.length, records: this.records }, null, 1); }
 }

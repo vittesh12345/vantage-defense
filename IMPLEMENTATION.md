@@ -4,7 +4,7 @@ The working record for the directive that made the satellite management simulati
 centre of the site. Each item says what was built, where it lives, and how it was checked.
 Open items are at the end. Keep this file current when the simulation changes.
 
-Last full verification: 2026-12-19. `node --test tests/*.test.mjs`: 16 of 16 pass.
+Last full verification: 2026-12-19. `node --test tests/*.test.mjs`: 20 of 20 pass.
 `node tests/acceptance.cjs`: 18 of 18 checks pass (the 15 acceptance points plus three
 supporting checks).
 
@@ -81,7 +81,7 @@ each act lands near its ten-second mark. It never scripts an outcome.
   and Protective safe mode as fallback. Each shows
   predicted reliability, energy, recovery time and mission impact from a 30-minute
   look-ahead; rejected ones show the hard limit they break; the selected one shows why
-  (utility 79.1 for the transfer to SAT-09 against 70.2 for reducing load). The ten-second
+  (utility 79.0 for the transfer to SAT-16 against 69.6 for reducing load). The ten-second
   hold here is labelled as a pause for review.
 - [x] **40 to 50 s, recovery.** 16 GB checkpoint over two laser hops at about 1.4 Gbps,
   link drops and 30 s re-acquisition included; SAT-01 keeps processing until it lands.
@@ -93,16 +93,16 @@ Measured over one orbit of the guided scenario (default settings):
 
 | Measured | With Vantage | Without: ride out | Without: payload off |
 |---|---:|---:|---:|
-| Correct results delivered | 6,217 | 6,048 | 2,853 |
-| Critical results delivered | 2,880 | 2,741 | 1,377 |
+| Correct results delivered | 6,130 | 5,996 | 2,835 |
+| Critical results delivered | 2,893 | 2,720 | 1,367 |
 | Corrupted results delivered | 3.0 | 9.0 | 3.0 |
 | Corrupted critical results | 0.0 | 4.0 | 0.0 |
-| Mission inputs lost | 14 | 146 | 1,808 |
-| Mission data preserved | 99.77% | 97.64% | 70.73% |
+| Mission inputs lost | 3 | 140 | 1,807 |
+| Mission data preserved | 99.95% | 97.74% | 70.74% |
 | Processor downtime | 12.0 min | 52.3 min | 1,129.8 min |
 | Time above the 85 °C limit | 0.9 min | 29.9 min | 22.2 min |
 | Thermal trips | 0 | 1 | 0 |
-| Energy consumed | 14,720 Wh | 14,021 Wh | 10,974 Wh |
+| Energy consumed | 14,742 Wh | 14,017 Wh | 10,974 Wh |
 | Workloads reassigned | 1 | 0 | 0 |
 
 Vantage costs energy (about 5% more than riding out), and the page says so in red.
@@ -148,9 +148,14 @@ Vantage costs energy (about 5% more than riding out), and the page says so in re
 - [x] Array and battery estimates; power prognosis for the next orbit.
 - [x] Radiation guard: per workload, the cheapest of four verification modes that keeps
   escaped errors under tolerance at the measured flux, with two-minute hysteresis.
-- [x] Scheduling and placement: candidate nodes filtered on spare capacity, energy,
-  radiation and a live crosslink route; widest-path routing; transfers that stall when
-  geometry changes; a transfer must beat the best local option by a margin.
+- [x] Scheduling and placement: candidate nodes filtered on spare capacity (including
+  transfers already on their way to them), energy, radiation and a live crosslink route;
+  widest-path routing that takes the fewest hops among equally fast routes; transfers
+  that stall when geometry changes; a transfer must beat the best local option by a margin.
+- [x] Task accounting: every mission input that arrives is delivered, still queued, or
+  lost. Upsets, detected errors, thermal and overcurrent trips, power cycles and spare
+  starts move work between those states and never create or destroy it. Tested in every
+  preset; checked in all three worlds of the comparison.
 
 ## 6. Reliability Engine
 
@@ -181,24 +186,29 @@ Learning experiment, 90 simulated episodes (`data/learning-experiment.json`):
 
 | Measured | With history | Datasheets only |
 |---|---:|---:|
-| Corrupted critical results delivered | 93.7 | 106.7 |
-| Corrupted results, all workloads | 216.7 | 260.7 |
+| Corrupted critical results delivered | 34.9 | 36.9 |
+| Corrupted results, all workloads | 215.7 | 260.7 |
 | Recovery actions that failed | 4 | 6 |
-| Spare activations that failed | 4 of 24 | 6 of 18 |
-| Mission inputs lost | 401.7 | 406 |
-| Energy | 797,775 Wh | 791,402 Wh |
+| Spare activations that failed | 4 of 23 | 6 of 17 |
+| Mission inputs lost | 184.8 | 187.1 |
+| Energy | 797,602 Wh | 791,306 Wh |
 | Incidents resolved | 88.9% | 88.1% |
 
-History buys 12% fewer corrupted critical results (17% across all workloads) and fewer
-failed actions; it costs 0.8% more energy, because a higher learned upset rate raises
-verification sooner. Inputs lost differ by 4.3 in history's favour, less than the swing
-in a single episode (21.3 in episode 50). Resolution rate and prediction errors move
-within noise. The page reports all of this, not only the gains.
+History buys 17% fewer corrupted results across all workloads, 5% fewer on critical
+workloads alone, and fewer failed actions; it costs 0.8% more energy, because a higher
+learned upset rate makes the radiation guard raise verification at lower radiation
+levels. The gap opens as the record grows: corrupted results per quarter of the run,
+history against datasheets, 71.9 vs 73.9, 50.4 vs 67.4, 46.2 vs 63.2, 47.2 vs 56.2.
+Inputs lost differ by 2.3 in history's favour, less than the swing in a single episode
+(21.4 in episode 50). Resolution rate and prediction errors move within noise. The page
+reports all of this, not only the gains. Corrupted critical results count critical
+workloads only, and a prediction is scored as held only when the last action completed,
+nothing tripped and the protected workload came through intact.
 
-What was learned against the simulator's hidden truth: Vendor A upset rate 1.58x
-(truth 1.6x), reboot 1.50x (truth 1.5x); Vendor B spare start 79% with a 90% interval of
-65% to 94% (truth 78%, datasheet 98%); long-range link drops 1.60x (truth 2.6x, interval
-1.04 to 2.27: the prior still holds it back).
+What was learned against the simulator's hidden truth: Vendor A upset rate 1.57x
+(truth 1.6x), reboot 1.50x (truth 1.5x); Vendor B spare start 78% with a 90% interval of
+63% to 93% (truth 78%, datasheet 98%); long-range link drops 1.82x (truth 2.6x, interval
+1.28 to 2.44: the prior still holds it back).
 
 ## 7. Homepage and site
 
@@ -235,15 +245,15 @@ Run by `tests/acceptance.cjs` against a local server, in one browser session.
 | # | Point | Latest result |
 |---|---|---|
 | 1 | Understand what Vantage does | Hero headline and lede; button above the fold |
-| 2 | Launch a working constellation | Running 3.5 s after the click |
+| 2 | Launch a working constellation | Running 3.7 s after the click |
 | 3 | Select a satellite | Inspector switches to SAT-09 |
 | 4 | Inspect changing telemetry | Six live charts; readouts change over time |
 | 5 | Introduce a failure | Latch-up injected on SAT-03 in the sandbox |
 | 6 | Consequences propagate | Flux, verification, utilization 47% to 84%, power 213 to 328 W, junction rising |
 | 7 | Vantage diagnoses | Heat path 0.264 K/W, 3.1x datasheet |
 | 8 | Compare recovery strategies | 7 options, 2 valid, all with predictions |
-| 9 | Why one was selected | Transfer to SAT-09, highest utility among valid options (79.1) |
-| 10 | Workload migration | W01 SAT-01 to SAT-09 over 2 hops, 3 link drops |
+| 9 | Why one was selected | Transfer to SAT-16, highest utility among valid options (79.0) |
+| 10 | Workload migration | W01 SAT-01 to SAT-16 over 2 hops, 3 link drops |
 | 11 | With and without Vantage | Corrupted critical 0.0 vs 4.0; trips 0 vs 1 |
 | 12 | Inspect a recorded incident | This visit's incidents appear with every section |
 | 13 | How history improves decisions | Decision states the history applied; arms table on Reliability |
@@ -262,14 +272,43 @@ Run by `tests/acceptance.cjs` against a local server, in one browser session.
   through five incidents. The cost is honest: more downtime on a node that cannot be
   saved on orbit. Limits that remain: a rate needs about 8 minutes of computing data and
   restarts after a step, and the forecast assumes the growth continues at that rate.
-- [ ] **Link posterior shrinkage.** 14 observed drops are not enough to pull the long-range
-  link estimate to the hidden 2.6x. A longer corpus run or a weaker prior would.
+- [ ] **Link posterior shrinkage.** 22 observed drops against 10.3 expected bring the
+  long-range link estimate to 1.82x (interval 1.28 to 2.44), short of the hidden 2.6x. A
+  longer corpus run or a weaker prior would close the gap.
 - [ ] **Cross-engine reproducibility.** Runs are bit-identical on one JavaScript engine,
-  not across engines: Node 22 and Chromium 158 differ in the last bit of some `Math.pow`
-  results, enough to flip one sampled link drop inside one look-ahead. In the guided
-  scenario that changes the score of one transfer alternative (SAT-15); the action taken,
-  the migration and every result are identical. The figures in this document come from
-  Chromium.
+  not across engines. Node 22 (V8 12.4) and Chromium 158 return different last bits for
+  most transcendental functions: on a 20,000-input probe, `Math.pow`, `exp`, `log`, `sin`,
+  `cos`, `atan2` and even `x ** 4` differed for 3% to 24% of inputs; only `sqrt`, `hypot`
+  and `Math.pow(x, 0.5)` agreed everywhere. Temperatures differ by about 1e-14 after the
+  first step, and the look-ahead amplifies it: in the guided scenario Node scores the
+  transfer to SAT-16 at 81.6 and Chromium at 79.0, about 2.5 points lower for every option
+  it scores. The decision, its timing, the migration and every result in the section 3
+  table are identical in both. Safari and Firefox use other math libraries and can differ
+  the same way. The fix is to compute these functions in the engine from basic arithmetic,
+  which every engine rounds identically. The figures in this document come from Chromium.
+- [x] **Review fixes (fixed).** An automated review of the pull request raised 19
+  findings; each was checked against the code, confirmed and fixed.
+  - Engine accounting: rejected attempts were credited as deliveries, crash losses were
+    counted for idle workloads, and latch-up current kept flowing with the processor off.
+    Work is now conserved (tested).
+  - Decisions: destinations did not reserve capacity for transfers already on their way;
+    trip probability counted temperatures reached after the processor was switched off;
+    the critical corruption limit ignored bad model outputs; a fast long route could
+    displace a slower direct one.
+  - Operations: the outcome was measured against the recommendation even when the
+    operator chose another action; a plan could be approved after the situation changed
+    (it is now re-planned first); an interrupted spare start was recorded as a spare
+    failure; the baseline's ground alert carried over from one solar event to the next.
+  - Learning: reliability was scored against resolution rather than the predicted event,
+    and the critical count included important workloads.
+  - Browser: denied storage access threw; two tabs could erase each other's incidents;
+    skipping and replaying the guided run left a queued transition; controls worked
+    before the simulator existed; a rerun in guided Results never finished; colours and
+    spacing bypassed the design tokens.
+
+  Fixed alongside: a latch-up can no longer be injected into an unpowered rail, the
+  history request gives up after 8 seconds, and Mission Control says when the browser
+  blocks storage.
 - [ ] **Energy cost of history.** The learned upset rate raises verification sooner and
   costs 0.8% energy. A guard that weighs energy against the workload's tolerance could
   recover some of it.

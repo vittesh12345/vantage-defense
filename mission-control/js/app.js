@@ -63,8 +63,12 @@ window.__mc = app; // for the acceptance tests
 /* Incident history                                                     */
 /* ------------------------------------------------------------------ */
 async function loadHistory() {
+  // a slow or stalled network must not hold the page: after 8 s, decide
+  // from datasheets and say so
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
   try {
-    const r = await fetch('../data/reliability-posterior.json', { cache: 'no-cache' });
+    const r = await fetch('../data/reliability-posterior.json', { cache: 'no-cache', signal: ctl ? ctl.signal : undefined });
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     app.corpusPost = j.posterior;
@@ -72,6 +76,8 @@ async function loadHistory() {
     app.corpusN = j.records;
   } catch {
     app.corpusPost = null;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -255,6 +261,7 @@ function historyNote() {
   else if (mode === 'off') t = 'Decisions use vendor datasheets only.';
   else if (mode === 'corpus') t = `Decisions use what ${app.corpusN} simulated incidents taught about each vendor's hardware.`;
   else t = `Decisions use ${app.corpusN} simulated incidents plus ${local} recorded in this browser.`;
+  if (!app.store.persistent) t += ' This browser blocks site storage, so incidents recorded here last for this visit only.';
   $('sc-note').innerHTML = `${esc(t)} <a href="../reliability/" style="color:var(--fg)">How it learns</a>.`;
 }
 
@@ -349,6 +356,7 @@ function storyAction(k) {
     const until = Math.max(S.t, d.tl.close);
     while (app.cmp.t < until) app.cmp.step();
     d.notes.closed = d.notes.closed ?? S.t;
+    d.pending = null; // acts the fast-forward queued are already past
     d.enter(5);
   }
 }
@@ -422,11 +430,13 @@ function frame(now) {
         app.cmp.step();
         acc -= DT;
         n += 1;
+        // a decision waiting for approval paused the run: stop right here
+        if (app.paused) { acc = 0; break; }
       }
       if (n >= MAX_STEPS_PER_FRAME) acc = 0;
     } else acc = 0;
   }
-  if (app.projection && !app.director.active) {
+  if (app.projection) {
     if (app.projection.step()) app.projection = null;
   }
   if (app.cmp) {
@@ -505,7 +515,11 @@ function wire() {
     const ap = e.target.closest('[data-approve]');
     if (ap) {
       const ok = approve(app.cmp.v.S, app.cmp.v.ctx, app.ui.incidentId, +ap.dataset.approve);
-      if (ok) { setPaused(false); $('banner').hidden = true; app.ui.sig = ''; updateAll(true); }
+      if (ok === 'replanned') {
+        setPaused(true);
+        banner('The simulation moved on after that plan, so Vantage planned again from the current state. Review the new decision and approve it.', 0);
+        app.ui.decisionIdx = null; app.ui.sig = ''; updateAll(true);
+      } else if (ok) { setPaused(false); $('banner').hidden = true; app.ui.sig = ''; updateAll(true); }
     }
   });
   $('pane-results').addEventListener('click', (e) => {
@@ -540,7 +554,8 @@ async function boot() {
     console.warn('Globe unavailable:', err && err.message);
     app.globe = globeFallback($('globe'));
   }
-  wire();
+  // the controls drive the simulator, so they stay inert until it exists
+  for (const el of document.querySelectorAll('.mc-left, .mc-right')) el.inert = true;
   await loadHistory();
   if (params.get('history') && ['corpus', 'off', 'corpus+local'].includes(params.get('history'))) app.history = params.get('history');
   const preset = params.get('preset');
@@ -554,6 +569,8 @@ async function boot() {
   } else {
     startGuided();
   }
+  wire();
+  for (const el of document.querySelectorAll('.mc-left, .mc-right')) el.inert = false;
   requestAnimationFrame(frame);
 }
 

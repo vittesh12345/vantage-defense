@@ -36,7 +36,14 @@ const SHED_ON = 0.25, SHED_OFF = 0.45;
 
 export function baselineStep(S, ctx) {
   const groundUp = S.t >= S.groundOutageUntil;
-  // space-weather alert
+  // space-weather alert, issued per event: a new solar event gets its own
+  // alert delay and its own end
+  const speKey = S.sw.spe ? S.sw.spe.start : null;
+  if (S.ops.alertFor !== speKey) {
+    S.ops.alertFor = speKey;
+    S.ops.alertAt = null;
+    S.ops.alertEndAt = null;
+  }
   if (S.sw.spe && S.ops.alertAt == null && S.t >= S.sw.spe.start + ALERT_DELAY) {
     S.ops.alertAt = S.t;
     ctx.emit('ops:spe-alert', null, {});

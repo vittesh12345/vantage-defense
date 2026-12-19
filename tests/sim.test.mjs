@@ -236,6 +236,19 @@ test('every preset runs an hour without errors or limit-breaking states', () => 
   }
 });
 
+test('every mission input is accounted for: delivered, still queued, or lost', () => {
+  // Faults, trips, power cycles, spare starts and transfers move work between
+  // these three states; none of them may create or destroy it.
+  for (const key of ['quiet', 'guided', 'storm', 'weights', 'spare', 'latchup', 'power', 'runaway', 'no-way-out']) {
+    const { sim } = run(key, 3600);
+    for (const w of sim.S.wls) {
+      const gap = w.delivered + w.backlog + w.lost - w.arrived;
+      assert.ok(Math.abs(gap) <= 1e-6 * Math.max(1, w.arrived), `${key} ${w.id}: delivered ${w.delivered} + queued ${w.backlog} + lost ${w.lost} vs arrived ${w.arrived}`);
+      assert.ok(w.backlog >= -1e-9 && w.lost >= 0 && w.delivered >= 0, `${key} ${w.id}: no negative counts`);
+    }
+  }
+});
+
 test('an unplanned pile-up of failures is handled without crashing', () => {
   const sim = new Simulation(presetConfig('storm', { seed: 7 }));
   sim.runUntil(240);
@@ -276,6 +289,11 @@ test('incident records: schema, similarity, action statistics, browser store', (
   store.add(rec);
   assert.equal(store.all().length, 1, 'deduplicated by id');
   assert.equal(new IncidentStore(storage).all().length, 1, 'persisted');
+  const tabA = new IncidentStore(storage), tabB = new IncidentStore(storage);
+  tabA.add({ ...rec, id: `${rec.id}-a` });
+  tabB.add({ ...rec, id: `${rec.id}-b` });
+  assert.equal(new IncidentStore(storage).all().length, 3, 'two tabs writing the same store keep each other\'s records');
+  assert.equal(new IncidentStore(null).persistent, false, 'no storage: records last for the visit only');
 });
 
 test('learning: sufficient statistics add up, and the posterior recovers the hidden truth', () => {

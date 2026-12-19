@@ -101,7 +101,7 @@ radiation rises            environment.js   solar particle event over the polar 
  -> utilization rises      physics.js       47% to 84%: the same results, computed twice
  -> power and heat rise    physics.js       213 W to 328 W, junction climbing
  -> maintenance flags it   maintenance.js   heat path identified at 3.1x datasheet, trip in minutes
- -> nodes are evaluated    decision.js      23 candidates, 8 pass capacity, energy, radiation, route
+ -> nodes are evaluated    decision.js      23 candidates, 11 pass capacity, energy, radiation, route
  -> options are simulated  decision.js      30-minute look-ahead per option, hard constraints, utility
  -> the workload moves     network.js       16 GB checkpoint over 2 laser hops, link drops on the way
  -> recovery is watched    vantage.js       closed when the junction is back under limits
@@ -121,7 +121,7 @@ radiation rises            environment.js   solar particle event over the polar 
 | `workloads.js` | 26 AI workloads as task streams with finite buffers; verification modes (none, ABFT checksums, duplicate and compare, triplicate and vote) with their compute cost and coverage. |
 | `state.js` | Builds the world as plain data, so a whole world can be `structuredClone`d. |
 | `physics.js` | Per-satellite compute, radiation upsets, power, two-node thermal network, battery, DVFS throttle, thermal and overcurrent trips, watchdog, undervoltage shed, aging. Truth mode and expected mode share one code path. |
-| `network.js` | Crosslink geometry, range-dependent data rate and drop hazard, widest-path routing, transfers that can stall and re-acquire. |
+| `network.js` | Crosslink geometry, range-dependent data rate and drop hazard, widest-path routing (the fewest hops among equally fast routes), transfers that can stall and re-acquire. |
 | `faults.js` | Fault catalog and injection onto the true state. Faults never notify the policy. |
 | `maintenance.js` | Recursive least squares on the junction heat balance, the growth rate of a heat path that keeps degrading, thermal and power prognosis along the real orbit, power and utilization residuals, known-answer tests. Sees telemetry only. |
 | `belief.js` | Datasheet + live estimates + learned corrections: the parameters Vantage plans with. |
@@ -129,7 +129,7 @@ radiation rises            environment.js   solar particle event over the polar 
 | `decision.js` | Option generation, 30-minute look-ahead rollouts, hard constraints, weighted utility (`PRIORITIES`), transfer margin, no-valid-action fallback, the written rationale. |
 | `vantage.js` | The Vantage policy: detection to incident, confirmation, diagnosis text from the numbers, decision, execution, monitoring, re-decision, closing with measured outcome against prediction. |
 | `baseline.js` | Conventional operations, built to be competent: fixed checksums, onboard FDIR load shed, a ground team acting at passes after review. Doctrines `ride-out` and `safe-payload`. |
-| `metrics.js` | Every reported outcome, counted from the physics: results correct and corrupted (ground truth), inputs lost, downtime, time over limit, trips, energy, transfers, health. |
+| `metrics.js` | Every reported outcome, counted from the physics: results correct and corrupted (ground truth), inputs lost, downtime, time over limit, trips, energy, transfers, health. Every input that arrives is delivered, still queued, or lost; nothing in the engine creates or destroys one (tested in every preset). |
 | `compare.js` | Three worlds in lockstep from one seed: Vantage, ride-out, payload-off. Every injection goes into all three. |
 | `scenarios.js` | `GUIDED` and nine `PRESETS`. A scenario is initial conditions plus injections: what happens to the constellation, never what anyone does about it. |
 | `incidents.js` | Incident record schema `vantage.incident/1`, lessons, similarity search, action statistics, the browser store (`localStorage` key `vantage.incidents.v1`). |
@@ -174,10 +174,14 @@ Vantage world and the conventional worlds see the same particle hits at the same
 injections are logged and replay exactly. `clone()` continues identically to the original.
 All of this is under test.
 
-Across engines the guarantee does not hold: Node 22 and Chromium 158 return results that
-differ in the last bit for some `Math.pow` calls, and one such difference flips a sampled
-link drop inside one look-ahead of the guided scenario. The score of one transfer
-alternative changes; the action taken and every reported result are the same.
+Across engines the guarantee does not hold. Node 22 (V8 12.4) and Chromium 158 return
+different last bits for most transcendental functions (`Math.pow`, `exp`, `log`, `sin`,
+`cos`, `atan2`, even `x ** 4`; `sqrt` and `hypot` agree). Temperatures differ by about
+1e-14 after the first step and the look-ahead amplifies it: in the guided scenario Node
+scores every option about 2.5 points higher than Chromium (the chosen transfer 81.6
+against 79.0). The decision, its timing and every reported result are the same. Safari
+and Firefox use other math libraries and can differ the same way; computing these
+functions in the engine from basic arithmetic would remove the difference.
 
 ## Data and tools
 
@@ -195,7 +199,7 @@ without history, on identical seeds). Every record carries `simulated: true`.
 ## Tests
 
 ```bash
-node --test tests/*.test.mjs     # engine: 19 tests, about 5 s
+node --test tests/*.test.mjs     # engine: 20 tests, about 6 s
 node tests/acceptance.cjs        # the site end to end in a headless browser (Playwright)
 ```
 
@@ -214,7 +218,7 @@ browser runs the guided scenario at 30x with time to spare.
   below), which needs about 8 minutes of computing data and restarts after a step change.
   The forecast assumes the growth continues at the measured rate, including while the
   processor is off.
-- With 90 episodes the crosslink posterior sits at 1.60x [1.04, 2.27] against a hidden
+- With 90 episodes the crosslink posterior sits at 1.82x [1.28, 2.44] against a hidden
   2.6x: the prior still holds it back. More episodes, or a weaker prior, close the gap.
 - The learning experiment's gains are real but mixed: fewer corrupted results and fewer
   failed actions with history, slightly more energy (verification rises sooner once the
