@@ -23,6 +23,7 @@
    labelled as such wherever they are shown. */
 
 import { geomagLatFromLatLon } from './orbit.js';
+import { exp } from './dmath.js';
 
 export function smoothstep(e0, e1, x) {
   const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
@@ -50,7 +51,7 @@ export function speProfile(sw, t) {
   if (dt < 0) return 0;
   const rise = e.riseSec ?? SPE_DEFAULTS.riseSec;
   if (dt < rise) return dt / rise;
-  return Math.exp(-(dt - rise) / (e.decaySec ?? SPE_DEFAULTS.decaySec));
+  return exp(-(dt - rise) / (e.decaySec ?? SPE_DEFAULTS.decaySec));
 }
 
 /* Geomagnetic cutoff latitude (degrees) for an SPE of a given severity. */
@@ -65,8 +66,9 @@ export function radiationAt(lat, lon, altKm, mlat, sw, t) {
   dlon = ((dlon + 540) % 360) - 180;
   const dl = (lat - SAA.lat) / SAA.sigLat;
   const dn = dlon / SAA.sigLon;
-  const altScale = Math.pow(Math.max(altKm, 200) / SAA.refAltKm, 1.5);
-  const saa = SAA.peak * (sw.saaScale ?? 1) * altScale * Math.exp(-0.5 * (dl * dl + dn * dn));
+  const ar = Math.max(altKm, 200) / SAA.refAltKm;
+  const altScale = ar * Math.sqrt(ar); // ar^1.5
+  const saa = SAA.peak * (sw.saaScale ?? 1) * altScale * exp(-0.5 * (dl * dl + dn * dn));
 
   let spe = 0;
   if (sw.spe) {

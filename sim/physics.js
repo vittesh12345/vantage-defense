@@ -23,6 +23,7 @@ import { rand, poissonFromUniform, randNormal, CH } from './rng.js';
 import { VERIF } from './workloads.js';
 import { LIMITS, ENV_LOAD, AGING } from './hardware.js';
 import { SIGMA_SB, KELVIN, K_BOLTZ_EV } from './constants.js';
+import { exp } from './dmath.js';
 
 const DRAIN_SEC = 180;   // the scheduler works a backlog off over ~3 minutes
 const BACKUP_SEU_SCALE = 0.05; // the cold spare is radiation-hardened
@@ -290,7 +291,7 @@ export function agingStep(ctx, sat) {
   const dt = ctx.dt;
   if (sat.mode !== 'off' && sat.mode !== 'tripped' && sat.mode !== 'power-cycle') {
     const TjK = sat.Tj + KELVIN;
-    const acc = Math.exp(AGING.Ea / K_BOLTZ_EV * (1 / 333.15 - 1 / TjK));
+    const acc = exp(AGING.Ea / K_BOLTZ_EV * (1 / 333.15 - 1 / TjK));
     sat.health -= AGING.k60 * acc * dt;
   }
   if (sat.latchW > 0) sat.health -= AGING.latchDamagePerSecPer40W * (sat.latchW / 40) * dt;

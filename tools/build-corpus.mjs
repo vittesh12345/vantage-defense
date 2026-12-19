@@ -61,7 +61,7 @@ function drawKind() {
 }
 
 function drawEpisode() {
-  const ep = { seed: Math.floor(rng() * 2 ** 31), phase: Math.round(uni(0, 45)), raan: Math.round(uni(0, 120)), pre: [], injections: [], kinds: [] };
+  const ep = { seed: Math.floor(rng() * 2147483648), phase: Math.round(uni(0, 45)), raan: Math.round(uni(0, 120)), pre: [], injections: [], kinds: [] };
   const storm = rng() < 0.75;
   const tSpe = Math.round(uni(60, 900) / 5) * 5;
   if (storm) ep.injections.push({ t: tSpe, type: 'spe', params: { severity: uni(0.65, 1.0) } });
@@ -107,7 +107,8 @@ function armSummary(sim, records) {
   for (const r of records) {
     const last = r.decisions[r.decisions.length - 1];
     if (r.outcome && r.outcome.predicted && r.outcome.predicted.reliability != null && (r.state === 'resolved' || r.state === 'failed')) {
-      brier += (r.outcome.predicted.reliability - (r.state === 'resolved' ? 1 : 0)) ** 2; nb += 1;
+      const miss = r.outcome.predicted.reliability - (r.state === 'resolved' ? 1 : 0);
+      brier += miss * miss; nb += 1;
     }
     if (r.outcome && r.outcome.error && r.outcome.error.peakTj != null) { peakErr += Math.abs(r.outcome.error.peakTj); np += 1; }
     for (const a of r.actions) {

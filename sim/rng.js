@@ -14,8 +14,13 @@
    2. A SEQUENTIAL generator (mulberry32) for setup-time choices, such as the
       small manufacturing spread between two units of the same hardware.
 
-   Nothing in sim/ may call Math.random(). Identical seed + identical
-   configuration + identical injections = identical run, bit for bit. */
+   Nothing in sim/ may call Math.random(), nor Math.exp, Math.log, Math.pow,
+   Math.sin and the other functions the language leaves to each engine's own
+   approximation: those come from dmath.js. Identical seed + identical
+   configuration + identical injections = identical run, bit for bit, in
+   every JavaScript engine. */
+
+import { exp, log, cos } from './dmath.js';
 
 /* 32-bit integer finalizer (lowbias32, Chris Wellons). Good avalanche, cheap. */
 export function hash32(x) {
@@ -41,7 +46,7 @@ export function rand(seed, a, b, c) {
 export function randNormal(seed, a, b, c) {
   const u1 = Math.max(rand(seed, a, b, c), 1e-12);
   const u2 = rand(seed, a, b, c + 7919);
-  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  return Math.sqrt(-2 * log(u1)) * cos(2 * Math.PI * u2);
 }
 
 /* Poisson sample by inversion from ONE uniform, so the draw stays addressable.
@@ -53,7 +58,7 @@ export function poissonFromUniform(mean, u) {
     const z = invNormal(Math.min(Math.max(u, 1e-9), 1 - 1e-9));
     return Math.max(0, Math.round(mean + Math.sqrt(mean) * z));
   }
-  let p = Math.exp(-mean);
+  let p = exp(-mean);
   let F = p;
   let k = 0;
   while (u > F && k < 200) {
@@ -77,7 +82,7 @@ export function invNormal(p) {
   const plow = 0.02425, phigh = 1 - plow;
   let q, r;
   if (p < plow) {
-    q = Math.sqrt(-2 * Math.log(p));
+    q = Math.sqrt(-2 * log(p));
     return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
       ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
   }
@@ -87,7 +92,7 @@ export function invNormal(p) {
     return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
       (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
   }
-  q = Math.sqrt(-2 * Math.log(1 - p));
+  q = Math.sqrt(-2 * log(1 - p));
   return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
     ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
 }
@@ -96,7 +101,7 @@ export function invNormal(p) {
 export function normalCdf(x) {
   const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2);
   const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t *
-    Math.exp(-(x * x) / 2);
+    exp(-(x * x) / 2);
   return x >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
 }
 

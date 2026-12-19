@@ -12,6 +12,7 @@
 import { PROFILES } from './hardware.js';
 import { VERIF } from './workloads.js';
 import { satName } from './state.js';
+import { log10 } from './dmath.js';
 
 export const SCHEMA = 'vantage.incident/1';
 const STORE_KEY = 'vantage.incidents.v1';
@@ -146,7 +147,7 @@ function features(rec) {
   return {
     kind: rec.kind,
     vendor: rec.vendor,
-    lflux: Math.log10(Math.max(1, c.flux || 1)),
+    lflux: log10(Math.max(1, c.flux || 1)),
     Tj: (c.Tj ?? 40) / 20,
     util: (c.util ?? 0.5) * 3,
     rjp: Math.min(5, c.RjpRatio ?? 1),
@@ -160,7 +161,8 @@ export function similar(rec, corpus, k = 3) {
   for (const r of corpus) {
     if (r.id === rec.id || !r.conditions) continue;
     const g = features(r);
-    let d = (f.lflux - g.lflux) ** 2 + (f.Tj - g.Tj) ** 2 + (f.util - g.util) ** 2 + (f.rjp - g.rjp) ** 2 + (f.soc - g.soc) ** 2;
+    const dl = f.lflux - g.lflux, dT = f.Tj - g.Tj, du = f.util - g.util, dr = f.rjp - g.rjp, ds = f.soc - g.soc;
+    let d = dl * dl + dT * dT + du * du + dr * dr + ds * ds;
     if (f.kind !== g.kind) d += 4;
     if (f.vendor !== g.vendor) d += 1;
     scored.push({ rec: r, distance: Math.sqrt(d) });

@@ -18,6 +18,7 @@
    Every record it learns from on this site is simulated. */
 
 import { PROFILES, LINK } from './hardware.js';
+import { exp, log } from './dmath.js';
 
 export const PRIOR = Object.freeze({
   seu: { a: 4, b: 4 },        // Gamma on the upset-rate scale: mean 1, CV 0.5
@@ -41,7 +42,7 @@ export function addRecord(st, rec) {
     const v = st.vendors[rec.vendor];
     if (!v) return st;
     v.sdcObs += rec.sdc.obs; v.sdcExp += rec.sdc.exp;
-    for (const r of rec.reboots || []) { v.rebootLog += Math.log(r.sec / r.datasheet); v.rebootN += 1; }
+    for (const r of rec.reboots || []) { v.rebootLog += log(r.sec / r.datasheet); v.rebootN += 1; }
     v.satHours = (v.satHours || 0) + (rec.satHours || 0);
     st.exposure = (st.exposure || 0) + 1;
     return st;
@@ -52,7 +53,7 @@ export function addRecord(st, rec) {
   st.n += 1;
   v.n += 1;
   if (ev.sdc) { v.sdcObs += ev.sdc.obs; v.sdcExp += ev.sdc.exp; }
-  for (const r of ev.reboots || []) { v.rebootLog += Math.log(r.sec / r.datasheet); v.rebootN += 1; }
+  for (const r of ev.reboots || []) { v.rebootLog += log(r.sec / r.datasheet); v.rebootN += 1; }
   for (const ok of ev.backup || []) { if (ok) v.backupOk += 1; else v.backupFail += 1; }
   if (ev.link && ev.link.transfers) { st.link.n += ev.link.transfers; st.link.drops += ev.link.drops; st.link.exp += ev.link.exp; }
   return st;
@@ -80,7 +81,8 @@ export function mergeStats(a, b) {
 function gammaQ(a, b, z) {
   const k = 2 * a;
   const c = 2 / (9 * k);
-  return Math.max(0, k * Math.pow(1 - c + z * Math.sqrt(c), 3) / (2 * b));
+  const w = 1 - c + z * Math.sqrt(c);
+  return Math.max(0, k * (w * w * w) / (2 * b));
 }
 
 const Z90 = 1.6449;
@@ -97,7 +99,7 @@ export function posterior(st) {
       seuScale: a / b,
       seuCI: [gammaQ(a, b, -Z90), gammaQ(a, b, Z90)],
       sdcObs: v.sdcObs, sdcExp: v.sdcExp,
-      rebootScale: Math.exp(rebootMean),
+      rebootScale: exp(rebootMean),
       rebootN: v.rebootN,
       satHours: v.satHours || 0,
     };

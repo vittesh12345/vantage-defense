@@ -93,7 +93,7 @@ function presettle(S) {
     // plate: radiative balance with an orbit-average environment load
     const envAvg = (0.63 * 80 + 0.37 * 24) * P.radArea;
     const q = pProc + P.busW + envAvg;
-    const TpK = Math.pow(q / (P.eps * 5.670374419e-8 * P.radArea), 0.25);
+    const TpK = Math.sqrt(Math.sqrt(q / (P.eps * 5.670374419e-8 * P.radArea))); // fourth root
     sat.Tp = TpK - 273.15;
     sat.Tj = sat.Tp + P.Rjp * sat.rjpMult * pProc;
     sat.pProc = pProc;
