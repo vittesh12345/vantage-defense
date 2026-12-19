@@ -81,7 +81,7 @@ each act lands near its ten-second mark. It never scripts an outcome.
   and Protective safe mode as fallback. Each shows
   predicted reliability, energy, recovery time and mission impact from a 30-minute
   look-ahead; rejected ones show the hard limit they break; the selected one shows why
-  (utility 79.0 for the transfer to SAT-16 against 70.1 for reducing load). The ten-second
+  (utility 79.1 for the transfer to SAT-09 against 70.2 for reducing load). The ten-second
   hold here is labelled as a pause for review.
 - [x] **40 to 50 s, recovery.** 16 GB checkpoint over two laser hops at about 1.4 Gbps,
   link drops and 30 s re-acquisition included; SAT-01 keeps processing until it lands.
@@ -93,16 +93,16 @@ Measured over one orbit of the guided scenario (default settings):
 
 | Measured | With Vantage | Without: ride out | Without: payload off |
 |---|---:|---:|---:|
-| Correct results delivered | 6,247 | 6,048 | 2,853 |
-| Critical results delivered | 2,949 | 2,741 | 1,377 |
+| Correct results delivered | 6,217 | 6,048 | 2,853 |
+| Critical results delivered | 2,880 | 2,741 | 1,377 |
 | Corrupted results delivered | 3.0 | 9.0 | 3.0 |
 | Corrupted critical results | 0.0 | 4.0 | 0.0 |
-| Mission inputs lost | 7 | 146 | 1,808 |
-| Mission data preserved | 99.89% | 97.64% | 70.73% |
+| Mission inputs lost | 14 | 146 | 1,808 |
+| Mission data preserved | 99.77% | 97.64% | 70.73% |
 | Processor downtime | 12.0 min | 52.3 min | 1,129.8 min |
 | Time above the 85 °C limit | 0.9 min | 29.9 min | 22.2 min |
 | Thermal trips | 0 | 1 | 0 |
-| Energy consumed | 14,749 Wh | 14,021 Wh | 10,974 Wh |
+| Energy consumed | 14,720 Wh | 14,021 Wh | 10,974 Wh |
 | Workloads reassigned | 1 | 0 | 0 |
 
 Vantage costs energy (about 5% more than riding out), and the page says so in red.
@@ -131,7 +131,16 @@ Vantage costs energy (about 5% more than riding out), and the page says so in re
 ## 5. Predictive maintenance, radiation-aware computing, scheduling
 
 - [x] Thermal path identification by recursive least squares on the junction heat balance.
-- [x] Thermal prognosis along the real orbit (sunlight and eclipse) at the current load.
+- [x] Degradation trend: a straight-line fit to the log of the measured resistance over the
+  last 20 minutes of computing gives its growth rate and standard error. It is reported
+  only at three standard errors, and only when both halves of the window agree, and a jump
+  in the resistance restarts the history, so a fault that appears all at once is not read
+  as one that keeps worsening. Measured on injected faults: growth rates within about 12%
+  of the hidden truth, the current resistance within 1%, found 6 to 22 minutes after
+  onset. No false trend in 1,876 satellite-hours of healthy fleets or on 16 injected steps.
+- [x] Thermal prognosis along the real orbit (sunlight and eclipse) at the current load,
+  with the resistance growing at the measured rate. The look-ahead and the utilization cap
+  use the same growth, and the diagnosis states it (doubling time with a 90% interval).
 - [x] Power residuals catch a micro latch-up below the datasheet current limit; the
   sandbox test injects one and Vantage clears it with a power-cycle in under a minute.
 - [x] Utilization residuals catch a runaway process; known-answer tests catch corrupted
@@ -172,23 +181,24 @@ Learning experiment, 90 simulated episodes (`data/learning-experiment.json`):
 
 | Measured | With history | Datasheets only |
 |---|---:|---:|
-| Corrupted critical results delivered | 94.7 | 108.7 |
-| Corrupted results, all workloads | 217.7 | 260.7 |
-| Recovery actions that failed | 2 | 3 |
-| Spare activations that failed | 2 of 10 | 3 of 10 |
-| Mission inputs lost | 384 | 360.9 |
-| Energy | 797,881 Wh | 791,708 Wh |
-| Incidents resolved | 87.4% | 87.9% |
+| Corrupted critical results delivered | 93.7 | 106.7 |
+| Corrupted results, all workloads | 216.7 | 260.7 |
+| Recovery actions that failed | 4 | 6 |
+| Spare activations that failed | 4 of 24 | 6 of 18 |
+| Mission inputs lost | 401.7 | 406 |
+| Energy | 797,775 Wh | 791,402 Wh |
+| Incidents resolved | 88.9% | 88.1% |
 
-History buys 13% fewer corrupted critical results and fewer failed actions; it costs
-0.8% more energy, because a higher learned upset rate raises verification sooner. Inputs
-lost differ by 23, of which 18 come from one episode. Resolution rate and prediction
-errors move within noise. The page reports all of this, not only the gains.
+History buys 12% fewer corrupted critical results (17% across all workloads) and fewer
+failed actions; it costs 0.8% more energy, because a higher learned upset rate raises
+verification sooner. Inputs lost differ by 4.3 in history's favour, less than the swing
+in a single episode (21.3 in episode 50). Resolution rate and prediction errors move
+within noise. The page reports all of this, not only the gains.
 
 What was learned against the simulator's hidden truth: Vendor A upset rate 1.58x
-(truth 1.6x), reboot 1.50x (truth 1.5x); Vendor B spare start 86% with a 90% interval
-reaching down to 72% (truth 78%, datasheet 98%); long-range link drops 1.69x (truth 2.6x,
-interval 1.10 to 2.37: the prior still holds it back).
+(truth 1.6x), reboot 1.50x (truth 1.5x); Vendor B spare start 79% with a 90% interval of
+65% to 94% (truth 78%, datasheet 98%); long-range link drops 1.60x (truth 2.6x, interval
+1.04 to 2.27: the prior still holds it back).
 
 ## 7. Homepage and site
 
@@ -214,8 +224,9 @@ interval 1.10 to 2.37: the prior still holds it back).
   `no-way-out` preset produces no valid option (tested).
 - [x] No rules-based algorithm is called a trained model; every module and panel carries
   its class label.
-- [x] Reproducible: same seed, configuration and injections give a bit-identical run;
-  user injections replay; clones continue identically (tested).
+- [x] Reproducible: same seed, configuration and injections give a bit-identical run on
+  a given JavaScript engine; user injections replay; clones continue identically (tested).
+  Across engines see the open item on cross-engine reproducibility.
 
 ## 9. The fifteen acceptance points
 
@@ -231,8 +242,8 @@ Run by `tests/acceptance.cjs` against a local server, in one browser session.
 | 6 | Consequences propagate | Flux, verification, utilization 47% to 84%, power 213 to 328 W, junction rising |
 | 7 | Vantage diagnoses | Heat path 0.264 K/W, 3.1x datasheet |
 | 8 | Compare recovery strategies | 7 options, 2 valid, all with predictions |
-| 9 | Why one was selected | Transfer to SAT-16, highest utility among valid options (79.0) |
-| 10 | Workload migration | W01 SAT-01 to SAT-16 over 2 hops, 3 link drops |
+| 9 | Why one was selected | Transfer to SAT-09, highest utility among valid options (79.1) |
+| 10 | Workload migration | W01 SAT-01 to SAT-09 over 2 hops, 3 link drops |
 | 11 | With and without Vantage | Corrupted critical 0.0 vs 4.0; trips 0 vs 1 |
 | 12 | Inspect a recorded incident | This visit's incidents appear with every section |
 | 13 | How history improves decisions | Decision states the history applied; arms table on Reliability |
@@ -241,12 +252,24 @@ Run by `tests/acceptance.cjs` against a local server, in one browser session.
 
 ## 10. Open items and known limits
 
-- [ ] **Heat path that keeps degrading.** The prognosis assumes the identified resistance
-  stays put. In the `spare` preset (spare fails, crosslink dead, heat pipe worsening)
-  Vantage reaches safe mode and escalates without a trip, but spends about 20 minutes
-  above the 85 °C operating limit. Add a degradation-trend term to the prognosis.
-- [ ] **Link posterior shrinkage.** 15 observed drops are not enough to pull the long-range
+- [x] **Heat path that keeps degrading (fixed).** The prognosis used to assume the
+  identified resistance stays put, and in the `spare` preset SAT-07 spent 20 minutes above
+  the 85 °C operating limit. The forecast now carries the measured growth (section 5).
+  Over one orbit of that preset Vantage finds the growth at T+09:30 (0.57 per hour against
+  a hidden 0.6), tries the spare (it fails), caps utilization at 16% and then 15%, enters
+  protective safe mode with no valid option at T+88:30 and escalates. Time above the
+  operating limit: 0 s, peak 76.6 °C. Over three orbits it stays safe instead of cycling
+  through five incidents. The cost is honest: more downtime on a node that cannot be
+  saved on orbit. Limits that remain: a rate needs about 8 minutes of computing data and
+  restarts after a step, and the forecast assumes the growth continues at that rate.
+- [ ] **Link posterior shrinkage.** 14 observed drops are not enough to pull the long-range
   link estimate to the hidden 2.6x. A longer corpus run or a weaker prior would.
+- [ ] **Cross-engine reproducibility.** Runs are bit-identical on one JavaScript engine,
+  not across engines: Node 22 and Chromium 158 differ in the last bit of some `Math.pow`
+  results, enough to flip one sampled link drop inside one look-ahead. In the guided
+  scenario that changes the score of one transfer alternative (SAT-15); the action taken,
+  the migration and every result are identical. The figures in this document come from
+  Chromium.
 - [ ] **Energy cost of history.** The learned upset rate raises verification sooner and
   costs 0.8% energy. A guard that weighs energy against the workload's tolerance could
   recover some of it.

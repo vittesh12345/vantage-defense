@@ -4,9 +4,15 @@
    - Thermal path identification: recursive least squares on the junction's
      heat balance, C dT/dt = P - (Tj - Tp)/R, estimates the actual thermal
      resistance of every satellite's processor cooling path, live.
+   - Degradation trend: a straight-line fit to the logarithm of the measured
+     resistance over the last 20 minutes of computing gives its growth rate,
+     with a standard error. A rate is used only when it is statistically
+     clear and the same in both halves of the window, so a fault that just
+     appeared (a step) is not mistaken for one that keeps getting worse.
    - Thermal prognosis: the identified model, run forward along the real
-     orbit (sunlight, eclipse) at the current load, gives the time until the
-     operating limit and the trip limit.
+     orbit (sunlight, eclipse) at the current load, with the resistance
+     growing at the measured rate, gives the time until the operating limit
+     and the trip limit.
    - Power residuals: measured rail power against the datasheet power model
      exposes a latch-up drawing current the workload does not explain.
    - Utilisation residuals: load the scheduler did not put there is a runaway
@@ -25,6 +31,10 @@ import { VERIF } from './workloads.js';
 
 const WIN = 12;          // samples in the derivative window (60 s at dt = 5 s)
 const LAMBDA = 0.995;    // RLS forgetting factor
+const TREND_N = 40;      // 30 s blocks in the trend window (20 min of computing)
+const TREND_MIN_N = 16;  // blocks needed before any rate is reported
+const TREND_MIN_SPAN = 480;      // s of history the window must span
+const TREND_MIN = 0.1 / 3600;    // slowest growth worth projecting: 10 % per hour
 
 export function initEstimates(sat) {
   const D = sat.D;
@@ -43,6 +53,10 @@ export function initEstimates(sat) {
     runawayU: 0, utilRes: 0, runawaySince: null,
     katFail: new Set(),
     lastKat: 0,
+    trBlk: { n: 0, st: 0, sy: 0, sz: 0 }, // current 30 s block of raw samples
+    trWin: [],                  // recent blocks {t, l = ln R}
+    trSkip: 0,                  // blocks still to drop after a step
+    trend: null,                // measured growth of the resistance, or null
     prog: null,                 // latest thermal prognosis
     power: null,                // latest power prognosis
     degradedFlag: false,
@@ -53,8 +67,10 @@ export function initEstimates(sat) {
   };
 }
 
-/* One RLS update on the junction heat balance. */
-function updateThermalId(sat) {
+/* One RLS update on the junction heat balance. The window balance is the
+   exact discrete one: the power of the steps inside the window against the
+   temperature differences that drove them. */
+function updateThermalId(sat, t) {
   const e = sat.est, tm = sat.tm, D = sat.D;
   e.win.push({ Tj: tm.Tj, Tp: tm.Tp, P: tm.pProc });
   if (e.win.length > WIN + 1) e.win.shift();
@@ -62,8 +78,9 @@ function updateThermalId(sat) {
   const a = e.win[0], b = e.win[WIN];
   const dTdt = (b.Tj - a.Tj) / (WIN * 5);
   let P = 0, y = 0;
-  for (const s of e.win) { P += s.P; y += s.Tj - s.Tp; }
-  P /= e.win.length; y /= e.win.length;
+  for (let i = 1; i <= WIN; i++) P += e.win[i].P;
+  for (let i = 0; i < WIN; i++) y += e.win[i].Tj - e.win[i].Tp;
+  P /= WIN; y /= WIN;
   if (P < 5 || y < 0.5) return; // processor off: nothing to identify
   const z = P - D.Cj * dTdt;
   const K = e.Pcov * y / (LAMBDA + y * e.Pcov * y);
@@ -77,15 +94,105 @@ function updateThermalId(sat) {
   const sigG = Math.sqrt(e.Pcov * e.resVar);
   e.RjpSig = Math.min(e.Rjp, sigG / (e.g * e.g) + 0.02 * e.Rjp);
   e.n += 1;
+  // the same balance, unfiltered, feeds the trend: summed per block, because
+  // a ratio of sums is far less noisy than a sum of ratios
+  if (z > 10 && y > 2) {
+    const k = e.trBlk;
+    k.n += 1; k.st += t - WIN * 5 / 2; k.sy += y; k.sz += z;
+  }
+}
+
+function ols(pts, i0, i1) {
+  const n = i1 - i0;
+  let st = 0, sl = 0;
+  for (let i = i0; i < i1; i++) { st += pts[i].t; sl += pts[i].l; }
+  const tm = st / n, lm = sl / n;
+  let sxx = 0, sxy = 0;
+  for (let i = i0; i < i1; i++) { const d = pts[i].t - tm; sxx += d * d; sxy += d * (pts[i].l - lm); }
+  const b = sxy / sxx;
+  let ss = 0;
+  for (let i = i0; i < i1; i++) { const r = pts[i].l - lm - b * (pts[i].t - tm); ss += r * r; }
+  const s = Math.sqrt(ss / Math.max(1, n - 2));
+  return { b, se: s / Math.sqrt(sxx), tm, lm, sxx, s, n };
+}
+
+/* Growth rate of the heat-path resistance from the block history. Declared
+   at three standard errors, kept at one and a half, so it does not flicker. */
+function fitTrend(pts, prev, t) {
+  const n = pts.length;
+  if (n < TREND_MIN_N || pts[n - 1].t - pts[0].t < TREND_MIN_SPAN) return null;
+  const f = ols(pts, 0, n);
+  const h = n >> 1;
+  const f1 = ols(pts, 0, h), f2 = ols(pts, h, n);
+  // a level step (a fault that just appeared) puts the whole rise in one half
+  // of the window; a path that keeps degrading rises at one rate in both
+  const steady = f1.b > 0 && f2.b > 0 && Math.abs(f1.b - f2.b) <= 3 * Math.hypot(f1.se, f2.se) + 0.5 * f.b;
+  const zMin = prev ? 1.5 : 3;
+  if (!steady || f.b < (prev ? TREND_MIN / 2 : TREND_MIN) || f.b - zMin * f.se <= 0) return null;
+  return { rate: f.b, se: f.se, tm: f.tm, lm: f.lm, sxx: f.sxx, s: f.s, n, since: prev ? prev.since : t };
+}
+
+/* Noise of the block series from successive differences (median, so one
+   jump does not inflate it). */
+function blockNoise(pts) {
+  const d = [];
+  for (let i = 1; i < pts.length; i++) d.push(Math.abs(pts[i].l - pts[i - 1].l));
+  d.sort((a, b) => a - b);
+  return d.length ? d[d.length >> 1] / (0.6745 * Math.SQRT2) : 0;
+}
+
+function closeTrendBlock(e, t) {
+  const k = e.trBlk;
+  const had = !!e.trend;
+  if (k.n >= 3) {
+    const b = { t: k.st / k.n, l: Math.log(k.sy / k.sz) };
+    const w = e.trWin;
+    if (e.trSkip > 0) e.trSkip -= 1;
+    else if (w.length >= 4 && Math.abs(b.l - w[w.length - 1].l) > Math.max(0.05, 6 * blockNoise(w))) {
+      // the resistance jumped: a new fault, not a trend. Start the history
+      // again after the transition (the 60 s balance window spans two blocks)
+      w.length = 0;
+      e.trend = null;
+      e.trSkip = 2;
+    } else {
+      w.push(b);
+      if (w.length > TREND_N) w.shift();
+      e.trend = fitTrend(w, e.trend, t);
+    }
+  }
+  k.n = 0; k.st = 0; k.sy = 0; k.sz = 0;
+  return !had && !!e.trend;
+}
+
+/* Time for the resistance to double at a growth rate (per second), as text. */
+export function doublingText(rate) {
+  const s = Math.LN2 / rate;
+  return s < 3 * 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+}
+
+/* What Vantage believes the heat-path resistance is at time t: the RLS
+   estimate when the path is stable; when it is measurably degrading, the
+   trend line carried to t (the RLS lags a moving value, the line does not,
+   and it keeps going while the processor is off and nothing is measured). */
+export function heatPath(sat, t) {
+  const e = sat.est;
+  if (!e) return { R: sat.D.Rjp, sig: sat.D.Rjp * 0.3, rate: 0, se: 0 };
+  const tr = e.trend;
+  if (!tr) return { R: e.Rjp, sig: e.RjpSig, rate: 0, se: 0 };
+  const R = Math.exp(tr.lm + tr.rate * (t - tr.tm));
+  const rel = tr.s * Math.sqrt(1 / tr.n + (t - tr.tm) ** 2 / tr.sxx);
+  return { R, sig: R * (rel + 0.02), rate: tr.rate, se: tr.se };
 }
 
 /* Forward-run the identified two-node thermal model along the real orbit.
    Returns crossing times (s from now) and the peak. */
 export function thermalPrognosis(S, sat, opts = {}) {
-  const e = sat.est, D = sat.D;
+  const D = sat.D;
   const horizon = opts.horizon ?? 1800;
   const h = 15;
-  const R = opts.R ?? e.Rjp;
+  const hp = heatPath(sat, S.t);
+  const R = opts.R ?? hp.R;
+  const rate = opts.rate ?? hp.rate;
   const pProc = opts.pProc ?? sat.tm.pProc;
   let Tj = sat.tm.Tj, Tp = sat.tm.Tp;
   const r = [0, 0, 0];
@@ -94,7 +201,7 @@ export function thermalPrognosis(S, sat, opts = {}) {
   for (let s = h; s <= horizon; s += h) {
     eciAt(sat.el, S.t + s, r);
     const lit = isSunlit(r, S.sun);
-    const flow = (Tj - Tp) / R;
+    const flow = (Tj - Tp) / (R * Math.exp(rate * (s - h)));
     Tj += h / D.Cj * (pProc - flow);
     const TpK = Tp + KELVIN;
     Tp += h / D.Cp * (flow + D.busW + env(lit) - D.eps * SIGMA_SB * D.radArea * TpK ** 4);
@@ -102,9 +209,10 @@ export function thermalPrognosis(S, sat, opts = {}) {
     if (tWarn === null && Tj >= LIMITS.tWarn) tWarn = s;
     if (tTrip === null && Tj >= LIMITS.tTrip) { tTrip = s; break; }
   }
-  // steady state at this load and the current plate temperature
+  // steady state at this load and the current plate temperature, if the
+  // path stopped degrading now
   const steady = sat.tm.Tp + R * pProc;
-  return { at: S.t, tWarn, tTrip, peak, peakT, steady, R, pProc };
+  return { at: S.t, tWarn, tTrip, peak, peakT, steady, R, rate, pProc };
 }
 
 /* Battery state of charge projected over the next orbit at current loads. */
@@ -144,7 +252,7 @@ export function sdcRates(sat, w, verifKey, fluxIndex, belief) {
 export function maintenanceStep(S, ctx, sat, detections) {
   const e = sat.est, tm = sat.tm, D = sat.D;
   const t = S.t;
-  updateThermalId(sat);
+  updateThermalId(sat, t);
 
   // heat path degradation (watch-level finding, before anything is wrong)
   const ratio = e.Rjp / D.Rjp;
@@ -153,14 +261,21 @@ export function maintenanceStep(S, ctx, sat, detections) {
     ctx.emit('maint:thermal-degradation', sat, { ratio, Rjp: e.Rjp, nominal: D.Rjp });
   }
 
-  // thermal prognosis every 30 s while computing
+  // heat path still degrading (watch-level finding with a measured rate)
+  if (S.k % 6 === 0 && closeTrendBlock(e, t)) {
+    const hp = heatPath(sat, t);
+    ctx.emit('maint:thermal-trend', sat, { rate: hp.rate, se: hp.se, ratio: hp.R / D.Rjp, doubling: doublingText(hp.rate) });
+  }
+
+  // thermal prognosis every 30 s while computing (none while the processor
+  // is off: there is no load to project)
   if (S.k % 6 === 0 && tm.pProc > 5) {
     e.prog = thermalPrognosis(S, sat);
     const p = e.prog;
     if ((p.tTrip !== null && p.tTrip <= 1500) || (p.tWarn !== null && p.tWarn <= 900) || tm.Tj >= LIMITS.tWarn) {
       detections.push({ kind: 'thermal', sat: sat.idx, prog: p });
     }
-  }
+  } else if (S.k % 6 === 0) e.prog = null;
 
   // array estimate while sunlit, battery capacity from SOC slope
   if (sat.sunlit && tm.gen > 0) e.arrayW = 0.97 * e.arrayW + 0.03 * (tm.gen / 0.93);

@@ -208,7 +208,7 @@
       </div>
       <dl class="labels">
         <div><dt>Simulated physics</dt><dd>Orbits with J2 drift, eclipse, the radiation field (cosmic rays by magnetic latitude, the South Atlantic Anomaly, solar particle events), a two-node thermal network with radiator, battery energy balance, crosslink budgets, particle upsets as a Poisson process. Parameters are stated in the source.</dd></div>
-        <div><dt>Mathematical model</dt><dd>Recursive least-squares estimate of thermal resistance, thermal and power prognosis by forward integration, latch-up and runaway residuals, known-answer tests.</dd></div>
+        <div><dt>Mathematical model</dt><dd>Recursive least-squares estimate of thermal resistance and a fitted growth rate for a heat path that keeps degrading, thermal and power prognosis by forward integration, latch-up and runaway residuals, known-answer tests.</dd></div>
         <div><dt>Rules-based policy</dt><dd>Recovery decisions: each option simulated 30 minutes ahead on Vantage's belief about the hardware, filtered by hard constraints, scored with stated priority weights. Not a trained AI model.</dd></div>
         <div><dt>Experimental learning</dt><dd>Conjugate Bayesian updates of vendor upset rates, reboot times, spare start reliability and long-range link drop rates from incident records. Trained on simulated data only.</dd></div>
         <div><dt>Future capability</dt><dd>Anything marked so is a direction, not something running on this site.</dd></div>

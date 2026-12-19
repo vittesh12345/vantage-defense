@@ -91,7 +91,7 @@ export function toRecord(inc, meta = {}) {
       flux: r1(inc.conditions.flux), radiationSource: inc.conditions.radiationSource, mlat: r1(inc.conditions.mlat),
       lat: r1(inc.conditions.lat), lon: r1(inc.conditions.lon), sunlit: inc.conditions.sunlit,
       Tj: r1(inc.conditions.Tj), Tp: r1(inc.conditions.Tp), pProc: r1(inc.conditions.pProc), util: r3(inc.conditions.util),
-      soc: r3(inc.conditions.soc), mode: inc.conditions.mode, RjpRatio: r3(inc.conditions.RjpRatio),
+      soc: r3(inc.conditions.soc), mode: inc.conditions.mode, RjpRatio: r3(inc.conditions.RjpRatio), RjpRate: r3(inc.conditions.RjpRate ?? 0),
       arrayW: r1(inc.conditions.arrayW), battWh: r1(inc.conditions.battWh), health: r3(inc.conditions.health),
       workloads: inc.conditions.workloads.map((w) => ({ name: w.name, crit: w.crit, verif: VERIF[w.verif].short })),
     } : null,
@@ -124,6 +124,7 @@ function precursorText(p) {
   switch (p.type) {
     case 'compute:verif-change': return `${d.wid} verification ${VERIF[d.from] ? VERIF[d.from].short : d.from} to ${VERIF[d.to] ? VERIF[d.to].short : d.to} (${d.reason}${d.flux != null ? `, flux ${d.flux.toFixed(0)}` : ''})`;
     case 'maint:thermal-degradation': return `Heat path flagged at ${d.ratio.toFixed(1)}x datasheet resistance`;
+    case 'maint:thermal-trend': return `Heat path still degrading: resistance doubling every ${d.doubling}`;
     case 'thermal:throttle': return `Hardware throttle at ${d.Tj.toFixed(0)} °C`;
     case 'compute:sdc-caught': return `Corruption caught on ${d.wid} by ${VERIF[d.verif] ? VERIF[d.verif].short : d.verif}`;
     case 'compute:sefi': return `Functional interrupt, watchdog reboot`;

@@ -5,8 +5,9 @@
    evaluates each one by running the satellite physics forward for thirty
    minutes with that option applied: the same equations as the simulated
    world, fed with what Vantage believes (datasheet, telemetry estimates,
-   learned history) rather than with the hidden truth, and with random
-   upsets replaced by their expected values. Each option comes back with a
+   learned history, a heat path that keeps degrading at its measured rate)
+   rather than with the hidden truth, and with random upsets replaced by
+   their expected values. Each option comes back with a
    predicted reliability, energy cost, time to a safe state, mission impact
    and hardware damage. Options that break a hard constraint are invalid. The
    valid option with the highest weighted utility is selected; a transfer
@@ -21,6 +22,7 @@ import { stepSatellite } from './physics.js';
 import { updateGeometry } from './state.js';
 import { stepTransfers, widestPath, newTransfer } from './network.js';
 import { beliefParams, linkHazardScale } from './belief.js';
+import { heatPath } from './maintenance.js';
 import { applyGuard, chooseVerification } from './guard.js';
 import { LIMITS } from './hardware.js';
 import { VERIF, TOLERANCE, BUFFER_MIN } from './workloads.js';
@@ -225,6 +227,7 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
     const c = liteSat(S.sats[i], belief);
     c.B = beliefParams(S, S.sats[i]);
     c.P = belief ? c.B : S.sats[i].P;
+    if (belief) c.rjpGrowth = c.B.rjpRate * 3600;
     R.sats[i] = c;
   }
   for (const w of S.wls) if (set.has(w.host)) R.wls.push(liteWl(w, belief, S.sats[w.host].est));
@@ -285,8 +288,9 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
   }
   let pTrip;
   if (belief) {
-    const e = S.sats[srcIdx].est;
-    const rel = e ? e.RjpSig / e.Rjp : 0.1;
+    // uncertainty of the resistance now, and of its growth over the window
+    const hp = heatPath(S.sats[srcIdx], S.t);
+    const rel = S.sats[srcIdx].est ? hp.sig / hp.R + hp.se * horizon : 0.1;
     const sigma = 1.5 + Math.max(0, peakTj - src.Tp) * rel;
     pTrip = tripAt !== null ? 1 : normalCdf((peakTj - LIMITS.tTrip) / sigma);
   } else pTrip = tripAt !== null ? 1 : 0;
@@ -362,9 +366,11 @@ function fluxForecast(S, sat, horizon, step = 30) {
   return out;
 }
 
+/* Utilization cap that holds the junction below the operating limit, with
+   margin, for as long as the cap lasts: sized for the heat path as it will
+   be when the cap expires if the resistance is measurably growing. */
 function capForThermal(sat, belief) {
-  const e = sat.est;
-  const R = e ? e.Rjp : belief.Rjp;
+  const R = belief.Rjp * Math.exp((belief.rjpRate || 0) * LOCK_SEC);
   const Pallow = (LIMITS.tWarn - 5 - sat.tm.Tp - 4) / R;
   const B = sat.mode === 'backup' && belief.backup ? belief.backup : belief;
   const u = (Pallow - B.pIdleW) / (B.pMaxW - B.pIdleW);
@@ -492,7 +498,7 @@ export function transferCandidates(S, sat, lead, belief) {
     if (after > 0.92) rec.reasons.push(`not enough spare capacity (${Math.round(after * 100)}% committed after move)`);
     if (tgt.tm.soc < 0.35) rec.reasons.push(`battery at ${Math.round(tgt.tm.soc * 100)}%`);
     if (tgt.tm.Tj > LIMITS.tSafe) rec.reasons.push(`running hot (${tgt.tm.Tj.toFixed(0)} °C)`);
-    if (tgt.est && tgt.est.degradedFlag) rec.reasons.push('degraded heat path');
+    if (tgt.est && (tgt.est.degradedFlag || tgt.est.trend)) rec.reasons.push('degraded heat path');
     if (tgt.status === 'fault') rec.reasons.push('has its own open incident');
     const route = rec.reasons.length ? null : widestPath(S.links.adj, sat.idx, tgt.idx, 3);
     if (!rec.reasons.length && !route) rec.reasons.push('no crosslink route now');

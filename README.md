@@ -26,7 +26,7 @@ Mission Control, the homepage's live constellation and the Reliability page all 
 one engine in `sim/`: orbits, radiation, compute, power, heat, crosslinks, faults, the
 Vantage policy and the conventional baseline it is compared against. (The `/demo/`
 console and the `/visualization/` orbit map are older, separate pieces.) Same seed, same
-injections, same run, bit for bit. Every module and every panel says what it is:
+injections, same run, bit for bit on a given JavaScript engine. Every module and every panel says what it is:
 simulated physics, a mathematical model, a rules-based policy, or experimental learning.
 There is no trained AI model and nothing claims there is. Every incident record is
 simulated and marked so. Read [`sim/README.md`](sim/README.md) before changing the engine,

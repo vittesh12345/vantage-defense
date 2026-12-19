@@ -23,6 +23,7 @@ import { LIMITS } from '../sim/hardware.js';
 import { statsOf, mergeStats, posterior, hiddenTruth } from '../sim/learning.js';
 import { toRecord, similar, actionStats, IncidentStore, SCHEMA } from '../sim/incidents.js';
 import { finalizeIncidents } from '../sim/vantage.js';
+import { heatPath } from '../sim/maintenance.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const readJSON = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
@@ -120,6 +121,50 @@ test('physics: a degraded heat path runs hotter under the same load, and stays i
     assert.ok(s.tm.soc >= 0 && s.tm.soc <= 1, 'battery state of charge in [0, 1]');
     assert.ok(s.tm.util >= 0 && s.tm.util <= 1.0001, 'utilization in [0, 1]');
   }
+});
+
+/* ------------------------------------------------------------------ */
+test('heat-path trend: a path that keeps degrading is measured, healthy paths are not', () => {
+  const { sim } = run('spare', 1800);
+  const sat = sim.S.sats[6];
+  const truthRate = 0.6 / 3600; // the preset's hidden growth, per second
+  const hp = heatPath(sat, sim.S.t);
+  assert.ok(sat.est.trend, 'growth declared on the degrading path');
+  assert.ok(Math.abs(hp.rate - truthRate) < 0.2 * truthRate, `rate ${(hp.rate * 3600).toFixed(2)}/h vs 0.6/h`);
+  const Rtrue = sat.P.Rjp * sat.rjpMult;
+  assert.ok(Math.abs(hp.R / Rtrue - 1) < 0.03, `estimate now ${hp.R.toFixed(3)} vs truth ${Rtrue.toFixed(3)} K/W`);
+  assert.ok(sat.est.Rjp < 0.95 * Rtrue, 'the filtered estimate alone lags a moving value');
+  for (const s of sim.S.sats) if (s.idx !== 6) assert.equal(s.est.trend, null, `${s.id} healthy, no growth reported`);
+  const quiet = run('quiet', 3 * GUIDED.horizonSec).sim;
+  for (const s of quiet.S.sats) assert.equal(s.est.trend, null, `${s.id} quiet orbit, no growth reported`);
+});
+
+test('heat-path trend: a fault that appears all at once is a step, not growth', () => {
+  const max = { step: 0, grow: 0 };
+  for (const [key, growth] of [['step', 0], ['grow', 0.25]]) {
+    const sim = new Simulation(presetConfig('quiet'));
+    sim.runUntil(1200);
+    sim.inject('heatpipe', 13, { factor: 3, growthPerHour: growth });
+    while (sim.S.t < 1200 + 2400) {
+      sim.step();
+      const tr = sim.S.sats[13].est.trend;
+      if (tr) max[key] = Math.max(max[key], tr.rate * 3600);
+    }
+    if (growth) assert.ok(sim.S.sats[13].est.trend, 'growth after the step is measured');
+  }
+  assert.equal(max.step, 0, 'a pure step never reads as growth');
+  assert.ok(max.grow > 0.1 && max.grow < 0.5, `growth after a step measured at ${max.grow.toFixed(2)}/h for a true 0.25/h`);
+});
+
+test('a forecast that carries the growth keeps a degrading satellite under its limit', () => {
+  const { sim, events } = run('spare', GUIDED.horizonSec);
+  const sat = sim.S.sats[6];
+  assert.equal(sat.counters.overLimitSec, 0, 'never above the 85 °C operating limit');
+  assert.equal(sat.counters.trips, 0, 'no thermal trip');
+  const inc = sim.S.incidents.find((i) => i.sat === 6);
+  assert.ok(inc.diagnosis.some((l) => /doubling every/.test(l)), 'diagnosis reports the measured growth');
+  assert.ok(inc.decisions.some((d) => d.noValid && d.selected.action === 'safe-mode'), 'protective safe mode once nothing is valid');
+  assert.ok(events.some((e) => e.type === 'maint:thermal-trend' && e.sat === 6 && e.t < inc.openedAt), 'growth found before the incident');
 });
 
 /* ------------------------------------------------------------------ */

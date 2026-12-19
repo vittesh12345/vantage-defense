@@ -19,6 +19,8 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const num = (x, d = 0) => (x == null || !isFinite(x) ? '--' : Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const clock = (t) => { const s = Math.max(0, Math.round(t)); return `T+${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const mins = (s) => (s == null || !isFinite(s) ? '--' : s < 90 ? `${Math.round(s)} s` : `${(s / 60).toFixed(1)} min`);
+// growth rate per hour to the time the resistance takes to double
+const doubling = (perHour) => { const h = Math.LN2 / perHour; return h < 3 ? `${Math.round(h * 60)} min` : `${h.toFixed(1)} h`; };
 const TONE = { resolved: 'nominal', failed: 'fault', escalated: 'fault', unresolved: 'watch', dismissed: '' };
 const STATE = { resolved: 'Resolved', failed: 'Failed', escalated: 'Escalated', unresolved: 'Open at end', dismissed: 'Dismissed' };
 
@@ -144,7 +146,7 @@ function show(r, decIdx = 0) {
     <div class="kv">
       <div><span>Particle flux</span><b>${num(c.flux, 1)}</b></div><div><span>Source</span><b>${esc(c.radiationSource || '--')}</b></div><div><span>Magnetic latitude</span><b>${num(c.mlat, 0)}°</b></div>
       <div><span>Junction / plate</span><b>${num(c.Tj, 1)} / ${num(c.Tp, 1)} °C</b></div><div><span>Power, utilization</span><b>${num(c.pProc)} W, ${pct(c.util)}</b></div><div><span>Battery</span><b>${pct(c.soc)}</b></div>
-      <div><span>Heat path vs datasheet</span><b>${num(c.RjpRatio, 2)}x</b></div><div><span>Light</span><b>${c.sunlit ? 'Sunlit' : 'Eclipse'}</b></div><div><span>Workloads</span><b>${esc((c.workloads || []).map((w) => `${w.name} (${w.verif})`).join(', ') || 'none')}</b></div>
+      <div><span>Heat path vs datasheet</span><b>${num(c.RjpRatio, 2)}x${c.RjpRate > 0 ? `, doubling every ${doubling(c.RjpRate)}` : ''}</b></div><div><span>Light</span><b>${c.sunlit ? 'Sunlit' : 'Eclipse'}</b></div><div><span>Workloads</span><b>${esc((c.workloads || []).map((w) => `${w.name} (${w.verif})`).join(', ') || 'none')}</b></div>
     </div>
     ${r.precursors && r.precursors.length ? `<ul style="margin-top:12px">${r.precursors.slice(-5).map((p) => `<li><span class="mono">${clock(p.t)}</span> ${esc(p.detail)}</li>`).join('')}</ul>` : ''}
     <h4>Actions evaluated${decs.length > 1 ? ` · ${decs.length} decisions` : ''}${d && d.learnedApplied ? ' · using incident history' : ' · datasheet only'}</h4>
@@ -270,8 +272,9 @@ function learning(exp, post) {
   const ccDrop = 1 - H.corruptCrit / D.corruptCrit;
   const eUp = H.energyWh / D.energyWh - 1;
   const lostEp = exp.episodes.map((ep) => ({ i: ep.i, d: ep.history.lost - ep.datasheet.lost })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
-  const lostTxt = lostEp && Math.abs(H.lost - D.lost) > 0.5
-    ? ` Inputs lost differ by ${num(Math.abs(H.lost - D.lost), 1)}, of which ${num(Math.abs(lostEp.d), 1)} come from a single episode (${lostEp.i}).`
+  const dLost = H.lost - D.lost;
+  const lostTxt = lostEp && Math.abs(dLost) > 0.5
+    ? ` Mission inputs lost: ${num(Math.abs(dLost), 1)} ${dLost < 0 ? 'fewer' : 'more'} with history over all episodes; the largest difference in a single episode is ${num(Math.abs(lostEp.d), 1)} (episode ${lostEp.i}).`
     : '';
   $('arms-note').textContent = `What the record buys: ${pct(ccDrop, 0)} fewer corrupted critical results reach users, because the history says Vendor A upsets more often than its datasheet and verification is raised sooner. What it costs: ${pct(eUp, 1)} more energy, spent on that verification.${lostTxt} Resolution rate and prediction errors move within noise at this sample size. Corrupted critical results by episode range, history vs datasheets: ${q}. The two arms replay the same seeds and faults. Simulated episodes; not a claim about any real fleet.`;
 }

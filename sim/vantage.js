@@ -13,7 +13,7 @@
 
    RULES-BASED POLICY over MATHEMATICAL MODELS. No trained model. */
 
-import { initEstimates, maintenanceStep } from './maintenance.js';
+import { initEstimates, maintenanceStep, heatPath, doublingText } from './maintenance.js';
 import { guardStep } from './guard.js';
 import { decide, applyAction, exitSafe, HORIZON, POWER_HORIZON } from './decision.js';
 import { beliefParams } from './belief.js';
@@ -175,6 +175,7 @@ function radiationSource(flux) {
 
 export function snapshotConditions(S, sat) {
   const e = sat.est;
+  const hp = heatPath(sat, S.t);
   const hosted = S.wls.filter((w) => w.host === sat.idx);
   return {
     t: S.t,
@@ -182,14 +183,14 @@ export function snapshotConditions(S, sat) {
     flux: sat.tm.flux, fluxParts: { ...sat.flux }, radiationSource: radiationSource(sat.flux),
     Tj: sat.tm.Tj, Tp: sat.tm.Tp, pProc: sat.tm.pProc, util: sat.tm.util, soc: sat.tm.soc,
     mode: sat.mode, throttled: sat.throttled,
-    Rjp: e.Rjp, RjpNominal: sat.D.Rjp, RjpRatio: e.Rjp / sat.D.Rjp,
+    Rjp: hp.R, RjpNominal: sat.D.Rjp, RjpRatio: hp.R / sat.D.Rjp, RjpRate: hp.rate * 3600,
     arrayW: e.arrayW, battWh: e.battWh,
     workloads: hosted.map((w) => ({ id: w.id, name: w.name, crit: w.crit, verif: w.verif, state: w.state, backlogFrac: w.backlog / w.bufferCap })),
     health: sat.health,
   };
 }
 
-const PRECURSOR_TYPES = new Set(['compute:verif-change', 'maint:thermal-degradation', 'thermal:throttle', 'compute:sdc-caught',
+const PRECURSOR_TYPES = new Set(['compute:verif-change', 'maint:thermal-degradation', 'maint:thermal-trend', 'thermal:throttle', 'compute:sdc-caught',
   'compute:sefi', 'fault:injected', 'maint:kat-fail', 'compute:buffer-overflow', 'power:undervoltage', 'transfer:complete']);
 
 function precursors(S, sat, windowSec = 1800) {
@@ -207,6 +208,7 @@ function precursors(S, sat, windowSec = 1800) {
 }
 
 function fmtMin(s) { return s == null ? 'beyond 30 min' : `${(s / 60).toFixed(1)} min`; }
+const Z90 = 1.6449; // two-sided 90 % normal quantile
 
 export function diagnose(S, sat, inc) {
   const e = sat.est, tm = sat.tm, D = sat.D;
@@ -217,16 +219,29 @@ export function diagnose(S, sat, inc) {
       const w = e.win;
       const rate = w.length > 1 ? (w[w.length - 1].Tj - w[0].Tj) / ((w.length - 1) * S.dt) * 60 : 0;
       lines.push(`Junction ${tm.Tj.toFixed(1)} °C, ${rate >= 0 ? 'rising' : 'falling'} ${Math.abs(rate).toFixed(1)} °C/min at ${tm.pProc.toFixed(0)} W processor power.`);
-      const ratio = e.Rjp / D.Rjp;
+      const hp = heatPath(sat, S.t);
+      const ratio = hp.R / D.Rjp;
       if (ratio > 1.3) {
-        lines.push(`Identified junction-to-radiator resistance ${e.Rjp.toFixed(3)} K/W, ${ratio.toFixed(1)}x the ${D.Rjp.toFixed(3)} K/W datasheet value: the heat path is degraded.`);
-        comps.push('Heat pipes / thermal path');
+        lines.push(`Identified junction-to-radiator resistance ${hp.R.toFixed(3)} K/W, ${ratio.toFixed(1)}x the ${D.Rjp.toFixed(3)} K/W datasheet value: the heat path is degraded.`);
+      } else if (hp.rate > 0) {
+        lines.push(`Identified junction-to-radiator resistance ${hp.R.toFixed(3)} K/W, ${ratio.toFixed(1)}x the ${D.Rjp.toFixed(3)} K/W datasheet value.`);
       } else {
-        lines.push(`Thermal path matches the datasheet (${e.Rjp.toFixed(3)} K/W): the heat comes from load, not from a fault.`);
+        lines.push(`Thermal path matches the datasheet (${hp.R.toFixed(3)} K/W): the heat comes from load, not from a fault.`);
       }
+      if (hp.rate > 0) {
+        const span = Math.round((e.trWin[e.trWin.length - 1].t - e.trWin[0].t) / 60);
+        const lo = hp.rate + Z90 * hp.se, hi = hp.rate - Z90 * hp.se;
+        lines.push(`It is still rising: ${span} min of telemetry show the resistance doubling every ${doublingText(hp.rate)} (90% interval ${doublingText(lo)} to ${hi > 0 ? doublingText(hi) : 'no growth'}). The forecast carries that growth forward.`);
+      }
+      if (ratio > 1.3 || hp.rate > 0) comps.push('Heat pipes / thermal path');
       comps.push('Processor');
       const p = e.prog;
-      if (p) lines.push(`At this load the junction reaches the ${LIMITS.tWarn} °C operating limit in ${fmtMin(p.tWarn)} and the ${LIMITS.tTrip} °C trip limit in ${fmtMin(p.tTrip)}.`);
+      if (p) {
+        const at = `At this load${p.rate > 0 ? ', with the heat path degrading at that rate,' : ''} the junction`;
+        if (p.tWarn == null) lines.push(`${at} stays below the ${LIMITS.tWarn} °C operating limit for the next 30 min.`);
+        else if (p.tTrip == null) lines.push(`${at} reaches the ${LIMITS.tWarn} °C operating limit in ${fmtMin(p.tWarn)} and stays below the ${LIMITS.tTrip} °C trip limit for the next 30 min.`);
+        else lines.push(`${at} reaches the ${LIMITS.tWarn} °C operating limit in ${fmtMin(p.tWarn)} and the ${LIMITS.tTrip} °C trip limit in ${fmtMin(p.tTrip)}.`);
+      }
       const up = [...S.events].reverse().find((ev) => ev.sat === sat.idx && ev.type === 'compute:verif-change' && ev.data && ev.data.reason === 'radiation' && ev.t > S.t - 1800);
       if (up) {
         const wl = S.wls.find((x) => x.id === up.data.wid);
@@ -606,7 +621,7 @@ function updateStatus(S) {
     let status = 'nominal', note = '';
     let lvl = 0;
     for (const w of S.wls) if (w.host === sat.idx && w.state === 'run' && (w.verif === 'dmr' || w.verif === 'tmr')) lvl = Math.max(lvl, w.verif === 'tmr' ? 2 : 1);
-    if (e.degradedFlag) { status = 'watch'; note = `Heat path ${(e.Rjp / sat.D.Rjp).toFixed(1)}x datasheet`; }
+    if (e.degradedFlag || e.trend) { status = 'watch'; note = `Heat path ${(heatPath(sat, S.t).R / sat.D.Rjp).toFixed(1)}x datasheet${e.trend ? ', rising' : ''}`; }
     if (lvl) { status = 'watch'; note = `${lvl === 2 ? 'TMR' : 'DMR'} at flux ${sat.tm.flux.toFixed(0)}`; }
     if (S.transfers.some((tr) => (tr.state === 'active' || tr.state === 'stalled') && (tr.from === sat.idx || tr.to === sat.idx))) { status = 'watch'; note = 'Workload transfer'; }
     if (sat.throttled) { status = 'watch'; note = 'Hardware throttle'; }

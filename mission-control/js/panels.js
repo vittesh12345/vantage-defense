@@ -5,6 +5,7 @@ import { PROFILES, LIMITS } from '../../sim/hardware.js';
 import { COMPUTING } from '../../sim/physics.js';
 import { drawSeries } from './charts.js';
 import { lessons } from '../../sim/incidents.js';
+import { heatPath, doublingText } from '../../sim/maintenance.js';
 import {
   esc, clock, tplus, pct, num, degC, watts, wh, mins, VERIF_LABEL, VERIF_LONG, MODE_LABEL,
   STATE_TONE, STATE_LABEL, CRIT_LABEL,
@@ -102,7 +103,7 @@ export function buildInspector(root) {
     </div>
     <div class="sec"><h4>Hosted workloads <span class="tag" data-k="phys">Simulated</span></h4><div data-f="wls"></div></div>
     <div class="sec"><h4>Predictive maintenance <span class="tag">Mathematical model</span></h4><dl class="kv" data-f="pm"></dl>
-      <p class="mc-note">Estimated by Vantage from noisy telemetry (recursive least squares on the thermal network, energy balance on the battery), compared with the vendor datasheet. The simulator's true values are hidden from it.</p></div>`;
+      <p class="mc-note">Estimated by Vantage from noisy telemetry (recursive least squares on the thermal network and a fitted growth rate for the heat path, energy balance on the battery), compared with the vendor datasheet. The simulator's true values are hidden from it.</p></div>`;
 }
 
 function readout(label, value, tone) {
@@ -128,7 +129,8 @@ export function updateInspector(root, sim, idx, events) {
   let verif = 'none';
   for (const w of S.wls) if (w.host === idx && w.state === 'run') if (VLEVEL.indexOf(w.verif) > VLEVEL.indexOf(verif)) verif = w.verif;
   const est = sat.est;
-  const ratio = est ? est.Rjp / sat.D.Rjp : null;
+  const hp = est ? heatPath(sat, S.t) : null;
+  const ratio = hp ? hp.R / sat.D.Rjp : null;
   q('readouts').innerHTML = [
     readout('Junction', degC(tm.Tj), tjTone),
     readout('Radiator plate', degC(tm.Tp)),
@@ -180,12 +182,13 @@ export function updateInspector(root, sim, idx, events) {
     const prog = est.prog;
     const pw = est.power;
     const rows = [
-      ['Heat-path resistance', `${(est.Rjp * 1000).toFixed(0)} mK/W (${ratio.toFixed(2)}x datasheet)`, ratio > 1.5 ? 'watch' : null],
-      ['Thermal prognosis', prog ? (prog.tTrip != null ? `trip in ${mins(prog.tTrip)}` : prog.tWarn != null ? `85 °C in ${mins(prog.tWarn)}` : `peak ${prog.peak.toFixed(0)} °C in 30 min`) : 'pending', prog && (prog.tTrip != null || prog.tWarn != null) ? 'watch' : null],
+      ['Heat-path resistance', `${(hp.R * 1000).toFixed(0)} mK/W (${ratio.toFixed(2)}x datasheet)`, ratio > 1.5 ? 'watch' : null],
+      ['Heat-path trend', hp.rate > 0 ? `doubling every ${doublingText(hp.rate)}` : est.trWin.length >= 16 ? 'no growth measured' : 'measuring', hp.rate > 0 ? 'watch' : null],
+      ['Thermal prognosis', !COMPUTING.has(sat.mode) ? 'processor off' : prog ? (prog.tTrip != null ? `trip in ${mins(prog.tTrip)}` : prog.tWarn != null ? `85 °C in ${mins(prog.tWarn)}` : `peak ${prog.peak.toFixed(0)} °C in 30 min`) : 'pending', prog && (prog.tTrip != null || prog.tWarn != null) ? 'watch' : null],
       ['Solar array estimate', `${est.arrayW.toFixed(0)} W of ${sat.D.arrayW} W`, est.arrayW < 0.8 * sat.D.arrayW ? 'watch' : null],
       ['Battery estimate', `${est.battWh.toFixed(0)} Wh of ${sat.D.battWh} Wh`, est.battWh < 0.8 * sat.D.battWh ? 'watch' : null],
       ['Power prognosis', pw ? `min ${pct(pw.minSoc)} next orbit` : 'pending', pw && pw.minSoc < LIMITS.socShed ? 'watch' : null],
-      ['Latch-up current residual', `${est.latchRes.toFixed(1)} W`, est.latchRes > 6 ? 'watch' : null],
+      ['Latch-up current residual', `${(Math.abs(est.latchRes) < 0.05 ? 0 : est.latchRes).toFixed(1)} W`, est.latchRes > 6 ? 'watch' : null],
       ['Unexplained utilization', pct(est.utilRes), est.utilRes > 0.05 ? 'watch' : null],
     ];
     if (sat.D.backup) rows.push(['Spare processor', est.backupKnownDead ? 'failed to start' : 'cold, untested', est.backupKnownDead ? 'fault' : null]);
@@ -379,6 +382,7 @@ export function describeEvent(ev, S) {
   switch (ev.type) {
     case 'fault:injected': return { cat: 'fault', tone: 'fault', text: `Injected (ground truth, hidden from Vantage): ${d.label}${sat ? ` on ${sat}` : ''}` };
     case 'maint:thermal-degradation': return { cat: 'vantage', tone: 'watch', text: `${sat} heat-path resistance ${d.ratio.toFixed(2)}x datasheet, estimated from telemetry` };
+    case 'maint:thermal-trend': return { cat: 'vantage', tone: 'watch', text: `${sat} heat-path resistance still rising, doubling every ${d.doubling}: forecasts now carry the growth` };
     case 'maint:kat-fail': return { cat: 'vantage', tone: 'fault', text: `${sat} known-answer test failed on ${d.wid}` };
     case 'maint:isl-fault': return { cat: 'vantage', tone: 'watch', text: `${sat} crosslink terminal not responding` };
     case 'compute:verif-change': return { cat: 'compute', tone: d.reason === 'radiation subsided' ? null : 'watch', text: `${sat} ${d.wid} verification ${VERIF_LABEL[d.from]} to ${VERIF_LABEL[d.to]}${d.flux != null ? ` (flux ${d.flux.toFixed(1)}, ${d.reason})` : ` (${d.reason})`}` };
