@@ -62,7 +62,7 @@ export const POWER_HORIZON = 5880;
 const ROLL_DT = 10;
 const TRANSFER_MARGIN = 2;
 const LOCK_SEC = 1800;
-const CRIT_W = { 3: 1, 2: 0.5, 1: 0.2 };
+export const CRIT_W = { 3: 1, 2: 0.5, 1: 0.2 };
 /* Hard limit on expected corrupted critical results over the look-ahead
    window: four times what the radiation guard's tolerance allows a critical
    stream in 30 minutes. A recovery action may not buy its benefit by quietly
@@ -130,9 +130,16 @@ export function applyAction(S, ctx, sat, opt) {
       sat.restartWhenCool = true;
       break;
     case 'safe-mode':
+      // the processor rail is switched off: like every rail-off event this
+      // clears a latch-up (no current from this step on) and loses the
+      // attempt in flight
       sat.mode = 'off';
       sat.offReason = 'safe';
-      for (const w of hosted) { w.state = 'defer'; w.deferUntil = Infinity; }
+      sat.latchW = 0;
+      for (const w of hosted) {
+        if (w.state === 'run') loseInFlight(w);
+        w.state = 'defer'; w.deferUntil = Infinity;
+      }
       break;
     default:
       break;
@@ -233,15 +240,18 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
   for (const w of S.wls) if (set.has(w.host)) R.wls.push(liteWl(w, belief, S.sats[w.host].est));
   // workloads already on their way to a satellite in this forecast count as
   // its load from now on (conservative: as if they had arrived), so two
-  // incidents cannot both plan on the same spare capacity
+  // incidents cannot both plan on the same spare capacity. If the sender is
+  // in the forecast too (a relay on the proposed route, say), its copy moves
+  // to the destination rather than being counted twice; the guard then
+  // protects it at the destination's radiation level.
   for (const tr of S.transfers) {
     if ((tr.state !== 'active' && tr.state !== 'stalled') || !set.has(tr.to)) continue;
     const w = S.wls.find((x) => x.id === tr.wid);
-    if (!w || set.has(w.host)) continue;
-    const c = liteWl(w, belief, S.sats[w.host].est);
+    if (!w || w.host === tr.to) continue;
+    let c = set.has(w.host) ? R.wls.find((x) => x.id === w.id) : null;
+    if (!c) { c = liteWl(w, belief, S.sats[w.host].est); R.wls.push(c); }
     c.host = tr.to;
     c.state = 'run';
-    R.wls.push(c);
   }
   const events = [];
   const ctx = { seed, k: 0, t: S.t, dt: ROLL_DT, expected: belief, emit: (type, sat, data) => events.push({ t: ctx.t, type, sat: sat ? sat.idx : null, data }) };
@@ -355,6 +365,9 @@ export function rollout(S, srcIdx, opt, { mode = 'belief', seed = 1, horizon = H
     otherThru23: otherArr > 0 ? Math.min(1, otherOk / otherArr) : 1,
     loadMax, margin: Math.max(0, 1 - Math.min(1, loadMax)),
     tasks: { arrived: arrivedAll, delivered: deliveredAll, corrupt: corruptAll, lost: lostAll },
+    // what this forecast covers: its workloads, satellites and horizon (the
+    // outcome is later measured over exactly this scope)
+    scope: { wids: [...new Set(R.wls.map((w) => w.id))], sats: [...set], horizon },
     transfer: tr ? { state: tr.state, sentGB: tr.sentGB, sizeGB: tr.sizeGB, end: tr.end != null ? tr.end - S.t : null, drops: tr.drops } : null,
     srcEndTj: src.Tj,
   };
@@ -510,12 +523,13 @@ export function transferCandidates(S, sat, lead, belief) {
       total += u;
       if (w.crit >= lead.crit) committed += u;
     }
-    // and to workloads already on their way here
+    // and to workloads already on their way here, at the protection they
+    // will need here (not the protection they run with at the sender)
     for (const tr of S.transfers) {
       if (tr.to !== tgt.idx || (tr.state !== 'active' && tr.state !== 'stalled')) continue;
       const w = S.wls.find((x) => x.id === tr.wid);
       if (!w || w.host === tgt.idx) continue;
-      const u = w.rate * w.taskWork * VERIF[w.verif].overhead / tcap;
+      const u = w.rate * w.taskWork * VERIF[chooseVerification(tgt, w, fluxMax, tb).key].overhead / tcap;
       total += u;
       if (w.crit >= lead.crit) committed += u;
     }

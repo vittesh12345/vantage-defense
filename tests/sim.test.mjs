@@ -22,7 +22,8 @@ import { R_EARTH } from '../sim/constants.js';
 import { LIMITS } from '../sim/hardware.js';
 import { statsOf, mergeStats, posterior, hiddenTruth } from '../sim/learning.js';
 import { toRecord, similar, actionStats, IncidentStore, SCHEMA } from '../sim/incidents.js';
-import { finalizeIncidents } from '../sim/vantage.js';
+import { finalizeIncidents, approve } from '../sim/vantage.js';
+import { loseInFlight } from '../sim/physics.js';
 import { heatPath } from '../sim/maintenance.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -282,18 +283,154 @@ test('incident records: schema, similarity, action statistics, browser store', (
   const st = actionStats(corpus);
   assert.ok(st.transfer && st.transfer.tried > 0);
 
-  const mem = new Map();
-  const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
+  const storage = new MemStorage();
   const store = new IncidentStore(storage);
   store.add(rec);
   store.add(rec);
   assert.equal(store.all().length, 1, 'deduplicated by id');
   assert.equal(new IncidentStore(storage).all().length, 1, 'persisted');
-  const tabA = new IncidentStore(storage), tabB = new IncidentStore(storage);
-  tabA.add({ ...rec, id: `${rec.id}-a` });
-  tabB.add({ ...rec, id: `${rec.id}-b` });
-  assert.equal(new IncidentStore(storage).all().length, 3, 'two tabs writing the same store keep each other\'s records');
   assert.equal(new IncidentStore(null).persistent, false, 'no storage: records last for the visit only');
+  assert.equal(new IncidentStore(null).failure, 'blocked');
+});
+
+/* A Map with the browser Storage interface, recording every write. */
+class MemStorage {
+  constructor() { this.m = new Map(); this.writes = []; }
+  get length() { return this.m.size; }
+  key(i) { return [...this.m.keys()][i] ?? null; }
+  getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }
+  setItem(k, v) { this.writes.push(k); this.m.set(k, String(v)); }
+  removeItem(k) { this.m.delete(k); }
+}
+
+test('browser store: tabs never overwrite each other, the cap holds, a refused write is reported', () => {
+  const mk = (n) => ({ schema: SCHEMA, id: `r${String(n).padStart(3, '0')}`, recordedAt: `2026-01-01T00:00:00.${String(n).padStart(3, '0')}Z` });
+  // two tabs that both loaded before either wrote: each write touches only
+  // its own record's key, so neither tab's snapshot can replace the other's
+  const storage = new MemStorage();
+  new IncidentStore(storage).add(mk(1));
+  const tabA = new IncidentStore(storage), tabB = new IncidentStore(storage);
+  storage.writes.length = 0;
+  tabA.add(mk(2));
+  tabB.add(mk(3));
+  assert.deepEqual(storage.writes, ['vantage.incident.v1:r002', 'vantage.incident.v1:r003'], 'one write per new record, no shared list rewritten');
+  assert.deepEqual(new IncidentStore(storage).all().map((r) => r.id), ['r001', 'r002', 'r003'], 'both tabs\' records survive');
+  assert.deepEqual(tabB.all().map((r) => r.id), ['r001', 'r002', 'r003'], 'a tab sees the other tab\'s records after its own write');
+
+  // the cap, with a tab whose view is out of date: records 1-400 stored,
+  // tab A adds 401 and 402 (the cap removes 1 and 2), then tab B, which
+  // loaded before that, adds 403. Nothing removed comes back.
+  const full = new MemStorage();
+  const seed = new IncidentStore(full);
+  for (let n = 1; n <= 400; n++) seed.add(mk(n));
+  const stale = new IncidentStore(full), fresh = new IncidentStore(full);
+  fresh.add(mk(401));
+  fresh.add(mk(402));
+  stale.add(mk(403));
+  const ids = new IncidentStore(full).all().map((r) => r.id);
+  assert.equal(ids.length, 400, 'capped at 400');
+  assert.equal(ids[0], 'r004', 'the oldest three were removed, and stayed removed');
+  assert.equal(ids[399], 'r403');
+
+  // storage full: the record is kept for this visit and the store says why
+  const refusing = new MemStorage();
+  refusing.setItem = () => { throw new Error('QuotaExceededError'); };
+  const q = new IncidentStore(refusing);
+  assert.equal(q.persistent, true);
+  q.add(mk(1));
+  assert.equal(q.persistent, false, 'a refused write marks the store as not persistent');
+  assert.equal(q.failure, 'full');
+  assert.deepEqual(q.all().map((r) => r.id), ['r001'], 'kept in memory for this visit');
+});
+
+test('approval: a plan made before the state changed is planned again, not executed stale', () => {
+  // two faults confirmed in the same step: two decisions wait at once
+  const sim = new Simulation(presetConfig('quiet', { approval: 'operator' }));
+  sim.runUntil(300);
+  sim.inject('runaway', 3, { util: 0.4 });
+  sim.inject('runaway', 9, { util: 0.4 });
+  let waiting = [];
+  while (sim.S.t < 1200 && waiting.length < 2) { sim.step(); waiting = sim.S.incidents.filter((i) => i.state === 'awaiting-approval'); }
+  assert.equal(waiting.length, 2, 'two decisions wait for approval');
+  const [a, b] = waiting;
+  assert.equal(a.pending.decision.at, b.pending.decision.at, 'made in the same step');
+  assert.equal(approve(sim.S, sim.ctx, a.id), true, 'the first approval executes');
+  // the same simulated second, but the first action changed the state the
+  // second plan was made on
+  const nb = b.decisions.length;
+  assert.equal(approve(sim.S, sim.ctx, b.id), 'replanned');
+  assert.equal(b.decisions.length, nb + 1, 'planned again from the live state');
+  assert.equal(b.actions.length, 0, 'nothing stale was executed');
+  assert.equal(approve(sim.S, sim.ctx, b.id), true, 'the fresh plan executes');
+
+  // a fault injected while a plan waits invalidates it the same way
+  const g = new Simulation(presetConfig('guided', { approval: 'operator' }));
+  let inc = null;
+  while (g.S.t < 2400 && !inc) { g.step(); inc = g.S.incidents.find((i) => i.state === 'awaiting-approval'); }
+  assert.ok(inc, 'the guided decision waits for approval');
+  g.inject('isl', 5);
+  assert.equal(approve(g.S, g.ctx, inc.id), 'replanned');
+  assert.equal(inc.actions.length, 0);
+
+  // a plan left waiting while the satellite got worse: planning again finds
+  // no valid action, so Vantage holds it safe and escalates; nothing waits
+  const sp = new Simulation(presetConfig('spare', { approval: 'operator' }));
+  const pending = () => sp.S.incidents.find((i) => i.state === 'awaiting-approval');
+  while (sp.S.t < 7200 && !pending()) sp.step();
+  assert.equal(approve(sp.S, sp.ctx, pending().id), true, 'the first plan (try the spare) executes');
+  while (sp.S.t < 7200 && !pending()) sp.step();
+  const late = pending();
+  sp.runUntil(sp.S.t + 600);
+  assert.equal(approve(sp.S, sp.ctx, late.id), 'escalated');
+  assert.equal(late.state, 'escalated');
+  assert.ok(late.decisions[late.decisions.length - 1].noValid, 'the new plan found no valid action');
+  assert.equal(late.actions[late.actions.length - 1].action, 'safe-mode');
+});
+
+test('records follow what was executed: an operator override sets the scope, prediction and lessons', () => {
+  const sim = new Simulation(presetConfig('guided', { approval: 'operator' }));
+  let inc = null;
+  while (sim.S.t < 2400 && !inc) { sim.step(); inc = sim.S.incidents.find((i) => i.state === 'awaiting-approval'); }
+  const opts = inc.pending.decision.options;
+  assert.notEqual(inc.pending.decision.selected.action, 'continue', 'Vantage recommends acting');
+  const idx = opts.findIndex((o) => o.action === 'continue');
+  assert.equal(approve(sim.S, sim.ctx, inc.id, idx), true, 'the operator overrides it and continues');
+  sim.runUntil(4000);
+  finalizeIncidents(sim.S, sim.ctx);
+  const rec = toRecord(inc, { source: 'test', seed: GUIDED.seed, episode: 2 });
+  assert.deepEqual(rec.decisions[0].override, { index: idx, action: 'continue' }, 'the override is recorded');
+  assert.equal(rec.actions[0].action, 'continue');
+  assert.deepEqual(rec.actions[0].wids, opts[idx].wids, 'the executed workloads are recorded');
+  assert.ok(Math.abs(rec.outcome.predicted.reliability - opts[idx].pred.reliability) < 1e-3, 'measured against the executed option\'s prediction');
+  if (rec.state !== 'resolved') assert.ok(rec.lessons.some((l) => l.startsWith('Continuing was not enough')), 'the lesson is about the action taken');
+});
+
+test('calibration: a forecast is observed over its own workloads, satellites and horizon', () => {
+  const { sim } = run('guided', 2400);
+  const inc = sim.S.incidents.find((i) => i.sat === GUIDED.focusSat);
+  const a = inc.actions[inc.actions.length - 1];
+  assert.equal(a.action, 'transfer');
+  assert.equal(a.window.t1, a.t + 1800, 'the window is the forecast horizon from execution');
+  assert.ok(a.window.sats.includes(inc.sat) && a.window.sats.includes(a.target), 'source and target are in the scope');
+  assert.ok(a.window.wids.length >= a.wids.length, 'every workload the forecast modelled, not only the moved one');
+  const cal = toRecord(inc, { source: 'test' }).outcome.calibration;
+  assert.deepEqual(Object.keys(cal).sort(), ['corruptWeighted', 'done', 'tripped', 'windowEnd']);
+  assert.equal(cal.done, true);
+  assert.equal(cal.tripped, false);
+  // a window the run ends inside is not scored
+  const short = run('guided', a.t + 600).sim;
+  finalizeIncidents(short.S, short.ctx);
+  const sInc = short.S.incidents.find((i) => i.sat === GUIDED.focusSat);
+  assert.equal(toRecord(sInc, { source: 'test' }).outcome.calibration, null, 'incomplete observation left out');
+});
+
+test('a crash loses only an attempt in flight, never an input still waiting', () => {
+  const waiting = { alloc: 0, backlog: 3, lost: 0 };
+  assert.equal(loseInFlight(waiting), 0);
+  assert.deepEqual(waiting, { alloc: 0, backlog: 3, lost: 0 });
+  const busy = { alloc: 4.2, backlog: 3, lost: 0 };
+  assert.equal(loseInFlight(busy), 1);
+  assert.deepEqual(busy, { alloc: 4.2, backlog: 2, lost: 1 });
 });
 
 test('learning: sufficient statistics add up, and the posterior recovers the hidden truth', () => {

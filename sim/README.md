@@ -127,12 +127,12 @@ radiation rises            environment.js   solar particle event over the polar 
 | `belief.js` | Datasheet + live estimates + learned corrections: the parameters Vantage plans with. |
 | `guard.js` | Radiation-aware computing: per workload, the cheapest verification that keeps escaped errors under tolerance at the measured flux, with hysteresis. |
 | `decision.js` | Option generation, 30-minute look-ahead rollouts, hard constraints, weighted utility (`PRIORITIES`), transfer margin, no-valid-action fallback, the written rationale. |
-| `vantage.js` | The Vantage policy: detection to incident, confirmation, diagnosis text from the numbers, decision, execution, monitoring, re-decision, closing with measured outcome against prediction. |
+| `vantage.js` | The Vantage policy: detection to incident, confirmation, diagnosis text from the numbers, decision, execution, monitoring, re-decision, closing with measured outcome against prediction. Plans awaiting operator approval carry a state revision and are planned again if anything changed first. |
 | `baseline.js` | Conventional operations, built to be competent: fixed checksums, onboard FDIR load shed, a ground team acting at passes after review. Doctrines `ride-out` and `safe-payload`. |
-| `metrics.js` | Every reported outcome, counted from the physics: results correct and corrupted (ground truth), inputs lost, downtime, time over limit, trips, energy, transfers, health. Every input that arrives is delivered, still queued, or lost; nothing in the engine creates or destroys one (tested in every preset). |
+| `metrics.js` | Every reported outcome, counted from the physics: results correct and corrupted (ground truth), inputs lost, downtime, time over limit, trips, energy, transfers, health. Every input that arrives is delivered, still queued, or lost; nothing in the engine creates or destroys one (tested in every preset). A crash loses only an attempt in flight, verification rejects only results completed in the same step, and bad-weight output is counted after verification, once. |
 | `compare.js` | Three worlds in lockstep from one seed: Vantage, ride-out, payload-off. Every injection goes into all three. |
 | `scenarios.js` | `GUIDED` and nine `PRESETS`. A scenario is initial conditions plus injections: what happens to the constellation, never what anyone does about it. |
-| `incidents.js` | Incident record schema `vantage.incident/1`, lessons, similarity search, action statistics, the browser store (`localStorage` key `vantage.incidents.v1`). |
+| `incidents.js` | Incident record schema `vantage.incident/1` (with the executed option, any operator override, and the forecast observed over its own scope and horizon), lessons from what was executed, similarity search, action statistics, the browser store (one `localStorage` key per record, `vantage.incident.v1:<id>`, so tabs never rewrite each other's records). |
 | `learning.js` | Sufficient statistics from records, conjugate posteriors (Gamma-Poisson upset rate, Beta spare start, log-mean reboot time, Gamma link drops), the hidden truth for scoring. |
 
 ## Using it
@@ -199,7 +199,7 @@ without history, on identical seeds). Every record carries `simulated: true`.
 ## Tests
 
 ```bash
-node --test tests/*.test.mjs     # engine: 20 tests, about 6 s
+node --test tests/*.test.mjs     # engine: 25 tests, about 8 s
 node tests/acceptance.cjs        # the site end to end in a headless browser (Playwright)
 ```
 
@@ -218,7 +218,7 @@ browser runs the guided scenario at 30x with time to spare.
   below), which needs about 8 minutes of computing data and restarts after a step change.
   The forecast assumes the growth continues at the measured rate, including while the
   processor is off.
-- With 90 episodes the crosslink posterior sits at 1.82x [1.28, 2.44] against a hidden
+- With 90 episodes the crosslink posterior sits at 1.75x [1.22, 2.37] against a hidden
   2.6x: the prior still holds it back. More episodes, or a weaker prior, close the gap.
 - The learning experiment's gains are real but mixed: fewer corrupted results and fewer
   failed actions with history, slightly more energy (verification rises sooner once the

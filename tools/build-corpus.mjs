@@ -105,20 +105,27 @@ function armSummary(sim, records) {
   const m = sim.metrics();
   let brier = 0, nb = 0, xferErr = 0, nx = 0, peakErr = 0, np = 0, failedActions = 0, backupTried = 0, backupFailed = 0;
   for (const r of records) {
-    const last = r.decisions[r.decisions.length - 1];
-    // the predicted reliability is the probability that the executed action
-    // completes, the processor does not trip and no corrupted result reaches
-    // users; score it against exactly that event (not against the incident
-    // being closed as resolved, which can happen with corrupted deliveries)
-    const act = r.actions[r.actions.length - 1];
-    if (r.outcome && r.outcome.predicted && r.outcome.predicted.reliability != null && act && act.status !== 'executing') {
-      const held = act.status === 'done' && !r.outcome.tripped && (r.outcome.focusCorrupt || 0) < 0.5;
+    // the predicted reliability of the executed action is the probability
+    // that it completes, no processor in its forecast trips, and no corrupted
+    // result reaches users (corrupted results weighted by criticality, as the
+    // forecast weighs them), over the forecast's own workloads, satellites
+    // and horizon. Score it against exactly that observation: the engine
+    // records it when the horizon ends. Held means completed, no trip, and a
+    // weighted count under 0.5 (no critical or high-priority corrupted
+    // result, at most two low-priority ones). Actions whose window was still
+    // open when the run ended, or was overtaken by a later action, are left
+    // out rather than scored on part of the window.
+    const cal = r.outcome && r.outcome.calibration;
+    if (cal && r.outcome.predicted && r.outcome.predicted.reliability != null) {
+      const held = cal.done && !cal.tripped && cal.corruptWeighted < 0.5;
       brier += (r.outcome.predicted.reliability - (held ? 1 : 0)) ** 2; nb += 1;
     }
     if (r.outcome && r.outcome.error && r.outcome.error.peakTj != null) { peakErr += Math.abs(r.outcome.error.peakTj); np += 1; }
     for (const a of r.actions) {
       if (a.status === 'failed') failedActions += 1;
-      if (a.action === 'backup') { backupTried += 1; if (a.status === 'failed') backupFailed += 1; }
+      // an interrupted start (the bus shed the payload mid-sequence) is not a
+      // failure of the spare
+      if (a.action === 'backup') { backupTried += 1; if (a.status === 'failed' && !a.interrupted) backupFailed += 1; }
     }
     for (const d of r.decisions) {
       const sel = d.options[d.selectedIndex];
