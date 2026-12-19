@@ -68,10 +68,10 @@ onset; no false trend in 1,876 satellite-hours of healthy fleets or on 16 inject
 
 In the `spare` preset (heat path degrading at a hidden 0.6 per hour, crosslink terminal
 dead, spare failed in storage), over one orbit: growth found at T+09:30 (0.57 per hour),
-the spare tried and failed, utilization capped at 16% and then 15%, protective safe mode
-with no valid option at T+88:30, escalation. 0 s above the 85 °C operating limit, peak
-76.6 °C. Before the growth term the same preset spent 20 minutes above the limit, and over
-three orbits it cycled through five incidents.
+utilization capped at 17%, the spare tried and failed, utilization capped at 15%,
+protective safe mode with no valid option at T+88:30, escalation. 0 s above the 85 °C
+operating limit, peak 75.6 °C. Before the growth term the same preset spent 20 minutes
+above the limit, and over three orbits it cycled through five incidents.
 
 ## One step
 
@@ -171,20 +171,23 @@ Identical seed, configuration and injections produce an identical run, bit for b
 every JavaScript engine. Every random draw in the physics is addressed by (seed,
 satellite, step, channel), so the Vantage world and the conventional worlds see the same
 particle hits at the same instants (common random numbers): the only difference between
-them is the operator. A user's injections, setting changes and approvals are logged with their
-time, and injections replay exactly. `clone()` continues identically to the original.
-All of this is under test.
+them is the operator. A user's injections, setting changes and approvals are logged with
+their time, and injections replay exactly. `clone()` continues identically to the
+original. All of this is under test.
 
 Across engines it holds because the engine never calls a function whose result the
 language leaves to the engine. ECMAScript fixes `+`, `-`, `*`, `/` and `Math.sqrt` to the
 last bit, but not `Math.exp`, `Math.log`, `Math.pow`, `**`, `Math.sin`, `Math.cos`,
-`Math.atan2`, `Math.asin`, `Math.acos` or `Math.hypot`, and engines differ there: Node 22
-and Chromium 158 disagree in the last bit of some results of every one of those but
-`Math.hypot`. One `Math.pow` difference was enough to flip a sampled link drop inside one
-look-ahead and move the guided decision's utility (81.7 in Node, 79.1 in Chromium).
-`sim/` takes those functions from `dmath.js`, and a test fails if the engine's own
-versions, or `**`, appear anywhere else in `sim/`. Integer powers are written as
-products, a fourth root as two square roots.
+`Math.atan2`, `Math.asin`, `Math.acos` or `Math.hypot`, and engines differ there. On
+20,000 test arguments per function, Chromium 158 disagrees with Node 22 in the last bit of
+some results of every one of those but `Math.hypot`, and WebKit 26.6 in every one. Before
+`dmath.js` that was enough to change the guided decision: the forecast transfer to SAT-15
+failed in Node and Firefox and completed in Chromium and WebKit, which moved every
+utility (the chosen transfer showed 81.8 in one pair of engines and 79.0 in the other).
+The function that decided it was `Math.cos`: in Chromium, replacing that one alone gives
+Node's decision to the last bit. `sim/` takes those functions from `dmath.js`, and a test
+fails if the engine's own versions, or `**`, appear anywhere else in `sim/`. Integer
+powers are written as products, a fourth root as two square roots.
 
 Two fingerprints pin this down (`tests/fingerprint.js`). The math fingerprint hashes what
 `dmath.js` returns for 20,000 arguments per function, and equals what fdlibm compiled from
@@ -192,8 +195,9 @@ C returns. The guided run's fingerprint hashes every number in the final state o
 three worlds (by its 64-bit pattern), their metrics and every event, over one orbit, and
 is pinned to a golden value. `tests/cross-engine.cjs` computes both, and a fingerprint of
 every preset, in Node and in Chromium, Firefox and WebKit through Playwright, and fails on
-any difference. A change that is meant to change behaviour changes the golden value: the
-failing test prints the new one to put in `tests/fingerprint.js`.
+any difference; all four compute the same values. A change that is meant to change
+behaviour changes the golden value: the failing test prints the new one to put in
+`tests/fingerprint.js`.
 
 ## Data and tools
 
@@ -211,7 +215,7 @@ without history, on identical seeds). Every record carries `simulated: true`.
 ## Tests
 
 ```bash
-node --test tests/*.test.mjs     # engine and math library: 25 tests, about 7 s
+node --test tests/*.test.mjs     # engine and math library: 38 tests, about 10 s
 node tests/cross-engine.cjs      # the same runs in Node, Chromium, Firefox and WebKit (Playwright)
 node tests/acceptance.cjs        # the site end to end in a headless browser (Playwright)
 ```

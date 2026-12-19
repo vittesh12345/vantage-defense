@@ -5,10 +5,10 @@
    They pin the properties the site's claims rest on: runs are reproducible
    from a seed, bit for bit (the guided run against a golden fingerprint that
    tests/cross-engine.cjs also checks in Chromium, Firefox and WebKit), the
-   physics behaves like physics, Vantage's chain of
-   detection, decision and recovery actually happens in the engine, it can
-   conclude that no valid action exists, and the learning recovers the
-   simulator's hidden hardware truth from incident records alone. */
+   physics behaves like physics, Vantage's chain of detection, decision and
+   recovery actually happens in the engine, it can conclude that no valid
+   action exists, and the learning recovers the simulator's hidden hardware
+   truth from incident records alone. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -4,16 +4,16 @@ The working record for the directive that made the satellite management simulati
 centre of the site. Each item says what was built, where it lives, and how it was checked.
 Open items are at the end. Keep this file current when the simulation changes.
 
-Last full verification: 2026-12-19. `node --test tests/*.test.mjs`: 25 of 25 pass.
+Last full verification: 2026-12-19. `node --test tests/*.test.mjs`: 38 of 38 pass.
 `node tests/acceptance.cjs`: 18 of 18 checks pass (the 15 acceptance points plus three
-supporting checks). `node tests/cross-engine.cjs`: Node 22 and Chromium 158 compute the
-same runs, bit for bit (section 10).
+supporting checks). `node tests/cross-engine.cjs`: Node 22, Chromium 158, Firefox 155 and
+WebKit 26.6 compute the same runs, bit for bit (section 10).
 
 ## How to check it yourself
 
 ```bash
 python3 -m http.server 8000             # then open http://localhost:8000
-node --test tests/*.test.mjs             # engine and math-library tests, about 7 s, Node 20+
+node --test tests/*.test.mjs             # engine and math-library tests, about 10 s, Node 20+
 node tests/acceptance.cjs                # whole site in headless Chromium (needs Playwright)
 node tests/cross-engine.cjs              # same runs in Node, Chromium, Firefox and WebKit
 node tools/build-corpus.mjs              # regenerate the simulated incident corpus
@@ -83,7 +83,7 @@ each act lands near its ten-second mark. It never scripts an outcome.
   and Protective safe mode as fallback. Each shows
   predicted reliability, energy, recovery time and mission impact from a 30-minute
   look-ahead; rejected ones show the hard limit they break; the selected one shows why
-  (utility 79.0 for the transfer to SAT-16 against 69.6 for reducing load). The ten-second
+  (utility 81.8 for the transfer to SAT-16 against 72.2 for reducing load). The ten-second
   hold here is labelled as a pause for review.
 - [x] **40 to 50 s, recovery.** 16 GB checkpoint over two laser hops at about 1.4 Gbps,
   link drops and 30 s re-acquisition included; SAT-01 keeps processing until it lands.
@@ -278,7 +278,7 @@ Run by `tests/acceptance.cjs` against a local server, in one browser session.
 | 6 | Consequences propagate | Flux, verification, utilization 47% to 84%, power 213 to 328 W, junction rising |
 | 7 | Vantage diagnoses | Heat path 0.264 K/W, 3.1x datasheet |
 | 8 | Compare recovery strategies | 7 options, 2 valid, all with predictions |
-| 9 | Why one was selected | Transfer to SAT-16, highest utility among valid options (79.0) |
+| 9 | Why one was selected | Transfer to SAT-16, highest utility among valid options (81.8) |
 | 10 | Workload migration | W01 SAT-01 to SAT-16 over 2 hops, 3 link drops |
 | 11 | With and without Vantage | Corrupted critical 0.0 vs 4.0; trips 0 vs 1 |
 | 12 | Inspect a recorded incident | This visit's incidents appear with every section |
@@ -288,42 +288,51 @@ Run by `tests/acceptance.cjs` against a local server, in one browser session.
 
 ## 10. Open items and known limits
 
-- [x] **Heat path that keeps degrading (fixed).** The prognosis used to assume the
-  identified resistance stays put, and in the `spare` preset SAT-07 spent 20 minutes above
-  the 85 °C operating limit. The forecast now carries the measured growth (section 5).
-  Over one orbit of that preset Vantage finds the growth at T+09:30 (0.57 per hour against
-  a hidden 0.6), tries the spare (it fails), caps utilization at 16% and then 15%, enters
+- [x] **Heat path that keeps degrading (fixed).** The prognosis used to assume the identified
+  resistance stays put, and in the `spare` preset SAT-07 spent 20 minutes above the 85 °C
+  operating limit. The forecast now carries the measured growth (section 5). Over one
+  orbit of that preset Vantage finds the growth at T+09:30 (0.57 per hour against a hidden
+  0.6), caps utilization at 17%, tries the spare (it fails), caps it at 15%, enters
   protective safe mode with no valid option at T+88:30 and escalates. Time above the
-  operating limit: 0 s, peak 76.6 °C. Over three orbits it stays safe instead of cycling
-  through five incidents. The cost is honest: more downtime on a node that cannot be
-  saved on orbit. Limits that remain: a rate needs about 8 minutes of computing data and
+  operating limit: 0 s, peak 75.6 °C. Over three orbits it stays safe instead of cycling
+  through five incidents. The cost is honest: more downtime on a node that cannot be saved
+  on orbit. Limits that remain: a rate needs about 8 minutes of computing data and
   restarts after a step, and the forecast assumes the growth continues at that rate.
 - [ ] **Link posterior shrinkage.** 21 observed drops against 10.3 expected bring the
   long-range link estimate to 1.75x (interval 1.22 to 2.37), short of the hidden 2.6x. A
   longer corpus run or a weaker prior would close the gap.
 - [x] **Cross-engine reproducibility (fixed).** Runs used to be bit-identical on one
-  JavaScript engine only: Node 22 and Chromium 158 differed in the last bit of some
-  `Math.pow` results (V8 12.4 transcribes fdlibm's last step with the correction term in
-  the denominator; Chromium 158 runs LLVM's libc), enough to flip one sampled link drop
-  inside one look-ahead. In the guided decision the SAT-15 alternative was invalid at
-  33.12 in Node and valid at 77.80 in Chromium, and the transfer to SAT-09 showed 81.7
-  against 79.1. `pow` was not alone: Chromium 158's own `exp`, `log`, `log10`, `sin`,
-  `cos`, `asin`, `acos`, `atan` and `atan2` also differ from Node 22's on some of 20,000
-  test arguments each (only `Math.hypot` agrees), so the state differed in its last bits
-  in every scenario. Now every exponential, logarithm, power and trigonometric function in
-  `sim/` comes from `sim/dmath.js`, a port of fdlibm 5.3 built only from exactly rounded
-  operations, and a test keeps the engine's own versions out. `dmath.js` returns what
-  fdlibm compiled from C returns, bit for bit, on 40 million arguments; the tests pin
-  200,000 of them. The guided run's fingerprint (every number of the final state of all
-  three worlds, their metrics and every event, over one orbit) is pinned at
-  `1238e99282f579ae`. Node 22 (V8 12.4) and Chromium 158 compute identical math, guided
-  and preset fingerprints (`tests/cross-engine.cjs`), and so do SpiderMonkey 115 and
-  JavaScriptCore (WebKitGTK 2.52) in their command-line shells. On the code before this
-  change those four engines computed four different guided fingerprints and differed in
-  every preset. Every engine now shows the SAT-15 alternative invalid and the transfer at
-  81.7 against 72.6 for reducing load, which are the figures in this document; every
-  result in section 3 is unchanged. Regenerating `data/` moved its numbers only in the
-  last digits (under 1e-12 relative).
+  JavaScript engine only. ECMAScript fixes `+`, `-`, `*`, `/` and `Math.sqrt` to the last
+  bit but leaves `Math.exp`, `log`, `pow`, `sin`, `cos`, `atan2`, `hypot` and the rest to
+  each engine. On 20,000 test arguments per function, Chromium 158 differs from Node 22 in
+  every one of them except `hypot`, WebKit 26.6 in every one, and Firefox 155 in `log10`,
+  `sin`, `cos`, `pow` and `hypot`. In the guided decision Node and Firefox forecast the
+  transfer to SAT-15 failing (invalid, utility 32.12) and Chromium and WebKit forecast it
+  completing (valid, 77.79). Utilities are normalised, so every other figure moved with
+  it: the chosen transfer to SAT-16 showed 81.8 in Node and Firefox and 79.0 in Chromium
+  and WebKit, reducing load 72.2 against 69.6. `Math.cos` decided it: in Chromium,
+  replacing that function alone gives Node's decision to the last bit, and replacing every
+  other one leaves the difference. The same holds on the engine before the review rounds.
+  The `pow` difference first cited for this item (0.6172839 to the power 2.3 is
+  0.3296972954960281 in Node and 0.32969729549602805 in Chromium) is real but changes
+  nothing in either decision. Beyond the decision the engines differed everywhere: Node,
+  Chromium, Firefox and WebKit computed four different guided fingerprints and differed in
+  every preset.
+
+  Now every exponential, logarithm, power and trigonometric function in `sim/` comes from
+  `sim/dmath.js`, a port of fdlibm 5.3 built only from exactly rounded operations, and
+  `hypot` from a square root of a sum of squares; a test keeps the engine's own versions
+  out. `dmath.js` returns what fdlibm compiled from C returns, bit for bit, on 40 million
+  arguments; the tests pin 200,000 of them. The guided run's fingerprint (every number of
+  the final state of all three worlds, their metrics and every event, over one orbit) is
+  pinned at `7ee923e52a7b4094`. Node 22, Chromium 158, Firefox 155 and WebKit 26.6 compute
+  identical math, guided and preset fingerprints (`tests/cross-engine.cjs`), and so do
+  SpiderMonkey 115 and JavaScriptCore (WebKitGTK 2.52) in their command-line shells. Every
+  engine now shows the figures in this document, which used to come from Chromium: the
+  SAT-15 alternative invalid and the transfer to SAT-16 at 81.8 against 72.2 for reducing
+  load. The decision, its timing and every result in section 3 are unchanged.
+  Regenerating `data/` moved its numbers only in the last digits (under 1e-12 relative).
+  The engine is no slower: a step still takes about 0.22 ms.
 - [x] **Review fixes (fixed).** An automated review of the pull request raised 19
   findings; each was checked against the code, confirmed and fixed.
   - Engine accounting: rejected attempts were credited as deliveries, crash losses were
