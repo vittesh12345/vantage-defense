@@ -251,6 +251,59 @@ Measured:
 | Real-orbit seed against SGP4 (Iridium, 24 satellites) | 9 km at the epoch, 50 km after one hour (circular orbits from slightly eccentric ones) |
 | Tablet 820 x 1180 and phone 390 x 844 | no horizontal overflow; no panel over the globe |
 
+### Phase 4 record: importer and replay
+
+- [x] `sim/telemetry.js`: schema `vantage.telemetry/1` ([docs/telemetry-schema.md](docs/telemetry-schema.md)).
+  CSV (RFC 4180, comma, semicolon or tab, `#` comments) and JSON (rows, or per-satellite
+  arrays). Column mapping suggested from names (exact names first, then prefixes) and fully
+  editable. Units: temperature in °C, K or °F; power in W, kW or mW; ratios as fractions or
+  percent; time as ISO 8601, Unix s or ms, or seconds or minutes from the start. Every row is
+  checked; each problem names the line, the column, the value and the rule, and problems are
+  grouped by column with a fix where one is visible (a column whose values fit another unit
+  is named with that unit). Limits: 25 MB, 400,000 rows, 24 satellites, 24 h.
+- [x] `sim/replay.js`: the file is the truth. On the engine's 5 s grid, each satellite's
+  sensor channels are set from the file (linear between rows, mode held), and the same
+  `vantageStep` runs: thermal identification, trend and prognosis, latch-up and runaway
+  residuals, battery forecast, the radiation guard, the incident manager and the decision
+  engine. Hooks in `sim/vantage.js` (`detectionFilter`, `skipGuard`, `plannedUtil`,
+  `reviewRecommendations`) let a detector run only when the file has its channels, pause
+  everything across gaps over 60 s, and keep every decision a recommendation: in a replay
+  nothing is executed, a recommendation is re-made every 5 min while the condition persists,
+  and the incident closes as cleared once the telemetry no longer shows it. "No valid action"
+  stays possible and occurs in the sample (minute 42: even a transfer
+  carries a 14% risk of a trip, over the limit, so the policy falls back to safe mode and
+  escalation). The datasheet (profile A, B or C, per satellite), the look-ahead orbit,
+  workloads and crosslinks are modelled, and badged so. The whole timeline is computed once,
+  so scrubbing only reads it; same file, profiles and seed give the same replay.
+- [x] A synthetic sample (`tools/make-telemetry-sample.mjs`, seeded, labelled synthetic in its
+  first line) and a template, both in `data/samples/`. The sample's temperature column is in
+  °F, so a first-time visitor meets, reads and fixes a unit problem.
+- [x] Mission Control, Replay mode (`4`): an empty state that says what Replay is and that the
+  file stays in the browser; the importer dialog (choose or drop a file, the sample, the
+  template, a schema reference; mapping table with units and the first row as read; grouped
+  problems with a one-click fix; detectors that will run; preview; skip rows with problems);
+  a timeline workbench (temperature with its limits, heat path against the datasheet,
+  forecast time to the limits, power, battery with its forecast low, flux), incident spans on
+  the charts and the scrubber, play at 10x, 60x or 300x, Space to play, click or drag a chart
+  to seek; a findings drawer (what is open at the cursor, the diagnosis, the recommendation
+  with every option weighed and why, the recommendation history, every finding in the file
+  with a jump to it).
+- [x] Storage: the normalized rows stay in IndexedDB until Delete; Export writes JSON that the
+  importer reads back unchanged. Nothing is uploaded, and the panel says so.
+- [x] Tests: `tests/telemetry.test.mjs` (7), `tests/replay.test.mjs` (5), and
+  `tests/acceptance-replay.cjs` (9 checks, including import, fix from the message, replay,
+  scrub, badges, reload, export and re-import, delete, keyboard, phone and tablet).
+
+Measured on the sample (963 rows, 3 satellites, 54 min):
+
+| Check | Result |
+|---|---|
+| Rows failing with the first-guess unit | 162, all in `die_temp`; the message names °F, and setting it clears all |
+| Heat path flagged as degraded | minute 14, 32 min before the trip in the file |
+| Thermal incident confirmed | minute 22, 25 min before the trip; first recommendation: move the workload to SAT-B |
+| Actions executed | 0 |
+| Replay build time | about 80 ms in Node, under 0.5 s in the browser |
+
 ## How to check it yourself
 
 ```bash
@@ -259,6 +312,8 @@ node --test tests/*.test.mjs             # engine tests, about 8 s, Node 20+
 node tests/acceptance.cjs                # whole site in headless Chromium (needs Playwright)
 node tests/acceptance-live.cjs           # Live sky on the fixed snapshot, same requirements
 node tests/acceptance-ux.cjs             # text floor, hero, tour, keyboard, motion, tablet and phone
+node tests/acceptance-replay.cjs         # import the sample, fix its unit, replay, scrub, storage
+node tools/make-telemetry-sample.mjs     # regenerate the synthetic sample and the template
 node tools/build-corpus.mjs              # regenerate the simulated incident corpus
 node tools/fetch-live.mjs --force        # refresh data/live (needs celestrak.org and services.swpc.noaa.gov)
 ```
@@ -273,6 +328,7 @@ node tools/fetch-live.mjs --force        # refresh data/live (needs celestrak.or
 | `index.html`, `scripts/home-live.js` | Homepage, with a live constellation running on the engine. |
 | `data/` | Simulated incident corpus, learned posterior, learning experiment. Generated by `tools/build-corpus.mjs`. |
 | `tests/` | Engine tests and the acceptance test. |
+| `docs/telemetry-schema.md` | The import format for Replay, its units, checks and what is modelled. |
 
 ## 1. The visitor's first 90 seconds
 

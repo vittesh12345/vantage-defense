@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="../styles/ui.css">
 <link rel="stylesheet" href="mc.css">
 <link rel="stylesheet" href="live.css">
+<link rel="stylesheet" href="replay.css">
 </head>
 <body class="mc tone-dark" data-mode="guided">
 <noscript><div class="nojs"><h1>Mission Control needs JavaScript</h1><p>This page runs a full constellation simulation in your browser. Enable JavaScript to use it, or read how it works on the <a href="../reliability/">Reliability engine</a> page.</p></div></noscript>
@@ -43,7 +44,7 @@
     <button type="button" data-mode="live" aria-pressed="false"><i class="pvdot pv-live" aria-hidden="true"></i>Live sky</button>
     <button type="button" data-mode="guided" aria-pressed="false" aria-label="Guided scenario"><i class="pvdot pv-sim" aria-hidden="true"></i>Guided<span class="mb-long"> scenario</span></button>
     <button type="button" data-mode="sandbox" aria-pressed="false"><i class="pvdot pv-sim" aria-hidden="true"></i>Sandbox</button>
-    <button type="button" data-mode="replay" aria-pressed="false" hidden><i class="pvdot pv-imported" aria-hidden="true"></i>Replay</button>
+    <button type="button" data-mode="replay" aria-pressed="false"><i class="pvdot pv-imported" aria-hidden="true"></i>Replay</button>
   </nav>
   <div class="mc-search" role="search">
     <label class="sr" for="sky-search">Search real satellites by name or NORAD ID</label>
@@ -74,6 +75,17 @@
     </div>
     <button type="button" class="btn btn-now" data-t="now">Now</button>
   </div>
+  <div class="time-live replay-only" id="replay-time" role="group" aria-label="Replay time">
+    <div class="tl-read"><span class="tl-state"><b>REPLAY</b> <span id="rpt-clock" class="num">--</span></span><span>imported file</span></div>
+    <div class="mc-speed">
+      <button type="button" data-rpt="start" aria-label="Go to the start">|&lt;</button>
+      <button type="button" data-rpt="play" aria-label="Play replay"></button>
+      <button type="button" data-rspeed="10" aria-label="10 times real time">10x</button>
+      <button type="button" data-rspeed="60" aria-label="60 times real time">60x</button>
+      <button type="button" data-rspeed="300" aria-label="300 times real time">300x</button>
+      <button type="button" data-rpt="end" aria-label="Go to the end">&gt;|</button>
+    </div>
+  </div>
   <button type="button" class="icon-btn" id="btn-legend" aria-haspopup="dialog" aria-controls="legend-dlg" title="Help: badges, keyboard, motion, tour" aria-label="Help">?</button>
 </header>
 <div class="mode-strip" id="mode-strip" role="status"></div>
@@ -81,6 +93,7 @@
 <main class="mc-grid" id="main">
   <aside class="mc-left" aria-label="Controls">
     <div id="live-panel" class="live-only live-panel"></div>
+    <div id="replay-panel" class="replay-only live-panel"></div>
     <div class="sim-only">
     <section class="mc-box">
       <h2><span class="h2-l">Fleet <span class="pv pv-sim" title="Simulated: from the simulation engine, not from any real spacecraft"><i aria-hidden="true">◌</i>Simulated</span></span> <span id="fleet-sum" class="mono"></span></h2>
@@ -127,6 +140,7 @@
 
   <section class="mc-center" aria-label="Globe">
     <div id="sky" class="live-only"></div>
+    <div id="replay-main" class="replay-only rp-main"></div>
     <div id="sky-state" class="sky-state live-only" role="status" hidden></div>
     <div class="sky-legend live-only" id="sky-legend" aria-hidden="true"></div>
     <div id="globe" class="sim-only"></div>
@@ -165,6 +179,7 @@
 
   <aside class="mc-right" aria-label="Details">
     <div id="live-drawer" class="live-only live-drawer" aria-live="polite"></div>
+    <div id="replay-drawer" class="replay-only live-drawer"></div>
     <nav class="mc-tabs sim-only" role="tablist">
       <button type="button" role="tab" id="tab-sat" data-tab="sat" aria-selected="true" aria-controls="pane-sat">Satellite</button>
       <button type="button" role="tab" id="tab-vantage" data-tab="vantage" aria-selected="false" aria-controls="pane-vantage">Vantage<span class="dot"></span></button>
@@ -203,6 +218,7 @@
   <p class="mc-note">Vantage is not connected to, does not operate, and has no access to any real satellite or operator. Real satellites appear only in Live sky, from public data.</p>
   <form method="dialog"><button class="btn btn-primary" type="submit">Close</button></form>
 </dialog>
+<dialog id="import-dlg" class="dlg dlg-import"></dialog>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

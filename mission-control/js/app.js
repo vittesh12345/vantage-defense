@@ -19,6 +19,7 @@ import {
 import { Director, ACTS } from './director.js';
 import { tplus, utc, clock, esc, pct } from './format.js';
 import { createLive } from './live/live.js';
+import { createReplay } from './replay/replay.js';
 import { pv, legendHtml } from './provenance.js';
 import { installGlossary } from './glossary.js';
 import { applyMotion, helpHtml, createTour, setMotion } from './help.js';
@@ -632,12 +633,13 @@ function wire() {
     if (e.code === 'Space' && !typing && !/BUTTON|A/.test(document.activeElement.tagName)) {
       e.preventDefault();
       if (app.mode === 'live') app.liveView.setClock({ paused: !app.live.clock.paused });
+      else if (app.mode === 'replay') app.replay.togglePlay();
       else setPaused(!app.paused);
     }
     if (e.key === 'Escape' && app.mode === 'live' && !typing && app.live.sel >= 0 && !document.querySelector('dialog[open]')) app.liveView.select(-1);
     if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
     if (e.key === '?') { e.preventDefault(); openHelp(); }
-    const m = { 1: 'live', 2: 'guided', 3: 'sandbox' }[e.key];
+    const m = { 1: 'live', 2: 'guided', 3: 'sandbox', 4: 'replay' }[e.key];
     if (m) { e.preventDefault(); switchMode(m); }
   });
   for (const b of document.querySelectorAll('.modebar [data-mode]')) b.addEventListener('click', () => switchMode(b.dataset.mode));
@@ -752,15 +754,18 @@ async function boot() {
     search: $('sky-search'), results: $('sky-results'),
     timeWrap: $('live-time'), timeLabel: $('lt-label'), timeClock: $('lt-clock'), timeOff: $('lt-off'),
   });
+  app.replay = createReplay(app, {
+    panel: $('replay-panel'), main: $('replay-main'), drawer: $('replay-drawer'), time: $('replay-time'), dialog: $('import-dlg'),
+  });
   installGlossary(document);
   wire();
   requestAnimationFrame(frame);
   const preset = params.get('preset');
   const seed = +params.get('seed');
   const mode = params.get('mode');
-  if (mode === 'live') {
+  if (mode === 'live' || mode === 'replay') {
     app.mode = null;
-    await switchMode('live');
+    await switchMode(mode);
     app.tour.maybeAutoStart();
     return;
   }

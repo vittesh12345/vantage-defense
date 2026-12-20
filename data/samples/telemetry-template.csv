@@ -1,0 +1,6 @@
+# vantage.telemetry/1 template. One row per satellite per sample. time and satellite are required; leave out any other column you do not have.
+# Units: temperatures in degrees C, power in W, utilization and battery_soc from 0 to 1, flux_index 1 = quiet low Earth orbit. Mode: primary, backup, off or tripped.
+time,satellite,junction_temp_c,radiator_temp_c,processor_power_w,utilization,battery_soc,solar_power_w,bus_load_w,flux_index,mode
+2026-12-20T21:50:00Z,SAT-A,61.2,14.8,182,0.42,0.86,1290,520,1.0,primary
+2026-12-20T21:50:10Z,SAT-A,61.4,14.9,184,0.43,0.86,1290,522,1.0,primary
+2026-12-20T21:50:00Z,SAT-B,58.0,13.1,170,0.39,0.91,1305,505,1.1,primary
