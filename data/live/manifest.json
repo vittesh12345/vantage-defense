@@ -1,0 +1,58 @@
+{
+ "schema": "vantage.live-manifest/1",
+ "generatedAt": "2026-12-20T21:50:50.369Z",
+ "parts": {
+  "core": {
+   "file": "gp-core.json",
+   "status": "ok",
+   "fetchedAt": "2026-12-20T21:50:29.440Z",
+   "lastAttempt": "2026-12-20T21:50:29.440Z",
+   "count": 1018,
+   "epochMin": "2026-12-16T02:20:44.339Z",
+   "epochMax": "2026-12-20T18:49:18.808Z",
+   "error": null
+  },
+  "leo": {
+   "file": "gp-leo.json",
+   "status": "ok",
+   "fetchedAt": "2026-12-20T21:50:29.440Z",
+   "lastAttempt": "2026-12-20T21:50:29.440Z",
+   "count": 15164,
+   "epochMin": "2026-12-07T19:15:05.249Z",
+   "epochMax": "2026-12-20T18:33:40.912Z",
+   "error": null
+  },
+  "spaceweather": {
+   "file": "space-weather.json",
+   "status": "ok",
+   "fetchedAt": "2026-12-20T21:50:50.369Z",
+   "lastAttempt": "2026-12-20T21:50:50.369Z",
+   "latestProtons": [
+    "2026-12-20T21:40:00.000Z",
+    0.2280338555574417
+   ],
+   "latestKp": [
+    "2026-12-20T18:00:00.000Z",
+    1.33
+   ],
+   "error": null
+  }
+ },
+ "credits": [
+  {
+   "name": "CelesTrak",
+   "url": "https://celestrak.org/NORAD/elements/",
+   "what": "Orbital elements (GP, OMM JSON)"
+  },
+  {
+   "name": "NOAA Space Weather Prediction Center",
+   "url": "https://www.swpc.noaa.gov/",
+   "what": "GOES proton flux, planetary Kp, solar wind, alerts"
+  }
+ ],
+ "cadenceHours": {
+  "core": 4,
+  "leo": 12,
+  "spaceweather": 4
+ }
+}

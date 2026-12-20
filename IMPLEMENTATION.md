@@ -122,6 +122,44 @@ GitHub Actions (cron)                    the browser (static site, no keys)
 5. **Docs and polish.** `sim/README.md`, site copy, credits, Lighthouse, acceptance tests
    per mode on a fixed snapshot.
 
+### Phase 1 record: data pipeline and SGP4
+
+- [x] `sky/vendor/satellite.js/`: satellite.js 7.2.0 (MIT), copied unchanged from the npm
+  tarball without its WebAssembly build (`VENDOR.md` says exactly what was copied).
+- [x] `sky/sgp4.js`: OMM to SGP4 record, propagation, TEME to Earth-fixed by GMST, WGS-84
+  latitude, longitude and height, element age, the stated error estimate
+  (`1 km + 2 km per day`, labelled an order-of-magnitude estimate), footprint half-angle.
+- [x] `sky/schema.js`: `vantage.gp/1`, `vantage.spaceweather/1`, `vantage.live-manifest/1`
+  and their validators, shared by the pipeline, the tests and the browser.
+- [x] `sky/celestrak.js`, `sky/noaa.js`: request lists and parsers. NOAA's two JSON layouts
+  are both accepted. The solar wind comes from SWPC's real-time files (`json/rtsw/`),
+  because `products/solar-wind/*` now answers 404.
+- [x] `tools/fetch-live.mjs`: fetch, validate, write atomically; cadence per part; a failed
+  or invalid part keeps the last good copy and the manifest records why;
+  `--fixture` and `--record` for tests.
+- [x] `.github/workflows/live-data.yml`: every 4 hours at minute 17, plus a manual run with
+  a force option. Validates every file with `tests/live-data.test.mjs` before it commits,
+  and commits only when something changed.
+- [x] First real snapshot committed (fetched 2026-12-20 21:50 UTC): 1,018 objects in the
+  core part, 15,164 in the LEO part, GOES protons 0.23 pfu, Kp 1.33, 12 alerts.
+
+Measured:
+
+| Check | Result | Tolerance in the test |
+|---|---|---|
+| satellite.js against Vallado's 710 reference vectors (near-Earth and deep space) | max 0.12 mm, 0.001 mm/s | 1 m, 1 mm/s |
+| The browser pipeline against python-sgp4 2.24, 16 objects, 80 samples up to 48 h from epoch | max 0.27 m in TEME; 0.3 m (2.8e-6 degrees) in latitude and longitude | 10 m; 0.001 degrees |
+| Pipeline on the recorded responses | valid snapshot, cadence kept, failures keep the last good copy | exact |
+
+The independent reference is `tests/fixtures/live/reference-positions.json`, written by
+`tools/make-reference.py` (python-sgp4 for TEME, GMST and WGS-84 written separately in
+Python). Regenerate it whenever the snapshot used by the tests changes:
+`pip install sgp4==2.24 && python3 tools/make-reference.py`.
+
+What these numbers do and do not mean: they show the site computes SGP4 correctly. They do
+not make SGP4 itself more accurate than its elements; the real position can differ by the
+estimate shown beside each object (section 0).
+
 ## How to check it yourself
 
 ```bash
@@ -129,6 +167,7 @@ python3 -m http.server 8000             # then open http://localhost:8000
 node --test tests/*.test.mjs             # engine tests, about 8 s, Node 20+
 node tests/acceptance.cjs                # whole site in headless Chromium (needs Playwright)
 node tools/build-corpus.mjs              # regenerate the simulated incident corpus
+node tools/fetch-live.mjs --force        # refresh data/live (needs celestrak.org and services.swpc.noaa.gov)
 ```
 
 ## Where things are
