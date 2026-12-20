@@ -17,7 +17,7 @@ The palette is **semantic and tone-aware**. Neutral names resolve to a light set
 | `--bg-3` | `#e8e7e2` | `#1e2128` | deeper inset, code wells |
 | `--fg` | `#16181c` | `#f4f4f2` | headings, key figures |
 | `--fg-muted` | `#565a62` | `#a7abb2` | body, descriptions |
-| `--fg-faint` | `#83878f` | `#787d86` | labels, fine print |
+| `--fg-faint` | `#606469` | `#8d929b` | labels, fine print (at least 4.5:1 on every ground of its tone, raised for WCAG AA) |
 | `--rule` | `#e4e3df` | `#2a2d33` | hairline inside a container |
 | `--rule-strong` | `#c7c6c1` | `#3c414a` | object perimeters, section edges |
 

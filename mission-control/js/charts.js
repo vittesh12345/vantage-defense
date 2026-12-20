@@ -10,7 +10,7 @@ function palette() {
   PALETTE = {
     fg: v('--fg', '#f4f4f2'),
     muted: v('--fg-muted', '#a7abb2'),
-    faint: v('--fg-faint', '#787d86'),
+    faint: v('--fg-faint', '#8d929b'),
     rule: v('--rule', '#2a2d33'),
     watch: v('--status-watch', '#ffca16'),
     threat: v('--status-threat', '#ff6b5f'),

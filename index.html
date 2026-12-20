@@ -162,7 +162,7 @@
   .live-kv span{display:block;font-family:var(--font-mono);font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--fg-faint)}
   .live-kv b{display:block;margin-top:3px;font-family:var(--font-mono);font-weight:500;font-size:15px;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .live-log{padding:var(--spacing-12) var(--spacing-24) var(--spacing-16);flex:1;min-height:150px}
-  .live-log h4{font-family:var(--font-mono);font-weight:500;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg-faint);margin-bottom:6px}
+  .live-log h3{font-family:var(--font-mono);font-weight:500;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg-faint);margin-bottom:6px}
   .live-log ol{list-style:none;margin:0;padding:0}
   .live-log li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:6px 0;border-top:1px solid var(--rule);font-size:13px;line-height:1.4;color:var(--fg-muted)}
   .live-log li:first-child{border-top:0}
@@ -211,7 +211,7 @@
   .stage.in::before{transform:scaleX(1)}
   .stage .sn{font-family:var(--font-mono);font-size:13px;letter-spacing:.05em;color:var(--fg-faint)}
   .stage .who{display:block;font-family:var(--font-mono);font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--fg-faint);margin-top:var(--spacing-8)}
-  .stage h4{font-weight:600;color:var(--fg);font-size:var(--text-body-lg);margin:var(--spacing-12) 0 var(--spacing-8)}
+  .stage h3{font-weight:600;color:var(--fg);font-size:var(--text-body-lg);margin:var(--spacing-12) 0 var(--spacing-8)}
 
   /* ---------- EVIDENCE (dark) ----------
      The discriminator figure styles moved to site.css: the ORBWATCH page
@@ -316,7 +316,7 @@
           <a class="hl-open" id="hs-open" href="mission-control/?mode=live">Track it in Live sky →</a>
           <button type="button" class="hl-next" id="hs-next">Next object</button>
         </div>
-        <p class="hl-fine">Read-only. Vantage is not connected to any satellite shown.</p>
+        <p class="hl-fine">Read-only. Vantage is not connected to any satellite shown. Data: CelesTrak, NOAA SWPC.</p>
       </aside>
     </div>
   </section>
@@ -347,10 +347,10 @@
           <a class="grow" href="mission-control/">Open Mission Control ↗</a>
         </div>
         <div class="live-body">
-          <div class="live-fleet" id="live-fleet" aria-label="Satellites"></div>
+          <div class="live-fleet" id="live-fleet" role="group" aria-label="Satellites"></div>
           <div class="live-side">
             <div class="live-sat" id="live-sat"></div>
-            <div class="live-log"><h4>Engine log</h4><ol id="live-log" aria-live="off"></ol></div>
+            <div class="live-log"><h3>Engine log</h3><ol id="live-log" aria-live="off"></ol></div>
           </div>
         </div>
       </div>
@@ -514,10 +514,10 @@
       </a>
 
       <div class="stages reveal" data-stagger="130">
-        <div class="stage reveal"><span class="sn">01 · Ingest</span><span class="who">Platform</span><h4>Public catalogs in</h4></div>
-        <div class="stage reveal"><span class="sn">02 · Detect</span><span class="who">Orbwatch</span><h4>Subtract physics</h4></div>
-        <div class="stage reveal"><span class="sn">03 · Assess</span><span class="who">Orbwatch</span><h4>Name the behavior</h4></div>
-        <div class="stage reveal"><span class="sn">04 · Report</span><span class="who">The Command Center</span><h4>Into the analyst queue</h4></div>
+        <div class="stage reveal"><span class="sn">01 · Ingest</span><span class="who">Platform</span><h3>Public catalogs in</h3></div>
+        <div class="stage reveal"><span class="sn">02 · Detect</span><span class="who">Orbwatch</span><h3>Subtract physics</h3></div>
+        <div class="stage reveal"><span class="sn">03 · Assess</span><span class="who">Orbwatch</span><h3>Name the behavior</h3></div>
+        <div class="stage reveal"><span class="sn">04 · Report</span><span class="who">The Command Center</span><h3>Into the analyst queue</h3></div>
       </div>
     </div>
   </section>
@@ -631,14 +631,16 @@
         </div>
       </div>
       <div class="foot-col">
-        <h5>Simulation</h5>
+        <h2 class="foot-h">Simulation</h2>
+        <a href="mission-control/?mode=live">Live sky</a>
         <a href="mission-control/">Mission Control</a>
+        <a href="mission-control/?mode=replay">Replay your telemetry</a>
         <a href="reliability/">Reliability engine</a>
         <a href="reliability/#incidents">Incident database</a>
         <a href="#orbital-data-centers">Orbital data centers</a>
       </div>
       <div class="foot-col">
-        <h5>Platform</h5>
+        <h2 class="foot-h">Platform</h2>
         <a href="orbwatch/">ORBWATCH</a>
         <a href="guardian/">GUARDIAN</a>
         <a href="#platform">Platform</a>
@@ -647,19 +649,20 @@
         <a href="visualization/">Orbit map</a>
       </div>
       <div class="foot-col">
-        <h5>Who it's for</h5>
+        <h2 class="foot-h">Who it's for</h2>
         <a href="#defense">Defense &amp; intelligence</a>
         <a href="#operators">Satellite operators</a>
         <a href="#orbital-compute">Orbital compute</a>
       </div>
       <div class="foot-col">
-        <h5>Contact</h5>
+        <h2 class="foot-h">Contact</h2>
         <a href="contact/">Request a briefing</a>
         <span class="plain">contact@vantage.industries</span>
       </div>
     </div>
     <div class="foot-bot">
       <p>© 2026 Vantage · Assured Space Intelligence</p>
+      <p class="foot-credit">Orbital elements from <a href="https://celestrak.org/" rel="noopener">CelesTrak</a>. Space weather from <a href="https://www.swpc.noaa.gov/" rel="noopener">NOAA SWPC</a>. Read-only: Vantage is not connected to any satellite shown.</p>
       <span class="region"><span>SEALED EVIDENCE</span><span>HUMAN-ON-THE-LOOP</span></span>
     </div>
   </div>

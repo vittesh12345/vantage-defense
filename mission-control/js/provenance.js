@@ -48,7 +48,8 @@ export function pvi(kind, note = '') {
 
 /* A value row: label, value, badge. */
 export function kv(label, value, kind, note = '', attrs = '') {
-  return `<div class="kv-row"${attrs}><dt>${label}</dt><dd>${value}</dd>${pvi(kind, note)}</div>`;
+  // the badge sits inside the dd: a dl's rows may hold only dt and dd
+  return `<div class="kv-row"${attrs}><dt>${label}</dt><dd><span class="kv-v">${value}</span>${pvi(kind, note)}</dd></div>`;
 }
 
 export function legendHtml() {

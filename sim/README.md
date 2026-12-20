@@ -116,10 +116,10 @@ radiation rises            environment.js   solar particle event over the polar 
 | `rng.js` | Counter-based generator `rand(seed, a, b, c)` for physics draws, mulberry32 for setup. No `Math.random()` anywhere. |
 | `constants.js` | Physical constants (SI unless named). |
 | `orbit.js` | Circular Kepler orbits with J2 nodal drift, rotating Earth, solar ephemeris, cylindrical eclipse, line of sight, ground-station passes. Walker 24/3/1 at 650 km, 53°. |
-| `environment.js` | Radiation flux index: galactic cosmic rays by geomagnetic latitude, the South Atlantic Anomaly, solar particle events with a moving cutoff latitude. Parametric, not AE9/AP9. |
+| `environment.js` | Radiation flux index: galactic cosmic rays by geomagnetic latitude, the South Atlantic Anomaly, solar particle events with a moving cutoff latitude (and an optional storm shift of that cutoff, `cutoffShiftDeg`). Parametric, not AE9/AP9. In Live sky the same model is fed live GOES protons and Kp (`sky/spaceweather.js`). |
 | `hardware.js` | Three vendor profiles with datasheet and truth parameters, operating limits (85 °C warn, 100 °C trip), link model. |
 | `workloads.js` | 26 AI workloads as task streams with finite buffers; verification modes (none, ABFT checksums, duplicate and compare, triplicate and vote) with their compute cost and coverage. |
-| `state.js` | Builds the world as plain data, so a whole world can be `structuredClone`d. |
+| `state.js` | Builds the world as plain data, so a whole world can be `structuredClone`d. Takes optional real orbits (`cfg.orbits`, from `sky/seed.js`) in place of the Walker pattern. |
 | `physics.js` | Per-satellite compute, radiation upsets, power, two-node thermal network, battery, DVFS throttle, thermal and overcurrent trips, watchdog, undervoltage shed, aging. Truth mode and expected mode share one code path. |
 | `network.js` | Crosslink geometry, range-dependent data rate and drop hazard, widest-path routing (the fewest hops among equally fast routes), transfers that can stall and re-acquire. |
 | `faults.js` | Fault catalog and injection onto the true state. Faults never notify the policy. |
@@ -134,6 +134,8 @@ radiation rises            environment.js   solar particle event over the polar 
 | `scenarios.js` | `GUIDED` and nine `PRESETS`. A scenario is initial conditions plus injections: what happens to the constellation, never what anyone does about it. |
 | `incidents.js` | Incident record schema `vantage.incident/1` (with the executed option, any operator override, and each action's forecast and what its window showed), the calibration rule (`calibrationSample`), lessons from what was executed, similarity search, action statistics, the browser store (one `localStorage` key per record, `vantage.incident.v1:<id>`, so tabs never rewrite each other's records; a record refused by full storage is kept for the visit and saved with the next record that fits). |
 | `learning.js` | Sufficient statistics from records, conjugate posteriors (Gamma-Poisson upset rate, Beta spare start, log-mean reboot time, Gamma link drops), the hidden truth for scoring. |
+| `telemetry.js` | Imported telemetry, schema `vantage.telemetry/1` ([docs/telemetry-schema.md](../docs/telemetry-schema.md)): CSV and JSON parsing, suggested column mapping, unit conversion, row-level validation with fixes, the template, the export format. Touches no network and no storage. |
+| `replay.js` | Imported telemetry through `vantageStep`: the file's channels become `sat.tm` on the 5 s grid, detectors run only on the channels present, gaps pause them, and every decision stays a recommendation. Precomputes the whole timeline. |
 
 ## Using it
 
@@ -157,7 +159,8 @@ Configuration (`DEFAULTS` in `engine.js`): `seed`, `policy` (`vantage` or `basel
 `doctrine` (`ride-out` or `safe-payload`), `priorities` (`balanced`, `mission`, `hardware`,
 `energy`), `approval` (`auto` or `operator`), `learned` (a posterior from `learning.js`, or
 `null` for datasheets only), `pre` (conditions before the run), `injections`
-(`[{ t, type, sat, params }]`).
+(`[{ t, type, sat, params }]`), `epochMs` (the run's start time), `orbits` (24 circular
+orbits `{ altKm, incDeg, raanDeg, argLatDeg, name, norad }`, or `null` for Walker 24/3/1).
 
 Fault types: `spe`, `heatpipe`, `latchup`, `array`, `battery`, `isl`, `weights`, `runaway`,
 `backup`, `ground`. Recovery actions: continue, repeat (checksum and re-execute instead of
@@ -197,11 +200,35 @@ It writes `data/incident-corpus.json` (the records), `data/reliability-posterior
 (what was learned) and `data/learning-experiment.json` (every episode run twice, with and
 without history, on identical seeds). Every record carries `simulated: true`.
 
+## Real data around the engine
+
+The engine stays a simulator; real data reaches it at three edges, each labelled where it
+is shown.
+
+- **Real orbits** (sandbox, Orbits menu). `sky/seed.js` takes 24 Iridium or OneWeb
+  satellites from the Live sky snapshot, three planes of eight, and turns each SGP4 state at
+  the snapshot time into a circular orbit for `cfg.orbits`. Only the orbits are real:
+  everything on board stays simulated. Against SGP4, 9 km at the epoch and 50 km after an
+  hour (`tests/seed.test.mjs`).
+- **Live space weather** (Live sky). `sky/spaceweather.js` sets this module's solar event
+  severity from GOES protons (0.25 per decade above 1 pfu) and shifts the cutoff one degree
+  per Kp unit above 3. The result is a model fed by live inputs, not a measurement.
+- **Imported telemetry** (Replay). `telemetry.js` and `replay.js`, above. The file replaces
+  the sensors; the detectors, the incident manager and the decision engine are unchanged.
+  Hooks in `vantage.js` (`ctx.detectionFilter`, `ctx.skipGuard`, `ctx.plannedUtil`,
+  `reviewRecommendations`) are inert outside a replay.
+
+Real satellites themselves (positions, tracks, passes, sunlight) are computed in `sky/`
+with SGP4 (satellite.js 7.2.0, vendored), not in this directory.
+
 ## Tests
 
 ```bash
-node --test tests/*.test.mjs     # engine: 25 tests, about 8 s
-node tests/acceptance.cjs        # the site end to end in a headless browser (Playwright)
+node --test tests/*.test.mjs        # engine, SGP4, snapshots, pipeline, seed, importer, replay: 68 tests
+node tests/acceptance.cjs           # guided scenario and sandbox, end to end (Playwright)
+node tests/acceptance-live.cjs      # Live sky on the fixed snapshot in tests/fixtures/live
+node tests/acceptance-ux.cjs        # text floor, hero, tour, keyboard, motion, layouts
+node tests/acceptance-replay.cjs    # import, fix, replay, scrub, storage
 ```
 
 ## Performance

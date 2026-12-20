@@ -84,6 +84,7 @@
 .arms-table td { padding: 9px 12px; border-bottom: 1px solid var(--rule); text-align: right; font-family: var(--font-mono); font-size: 13px; }
 .arms-table td:first-child { font-family: var(--font-sans); font-size: 13.5px; color: var(--fg-muted); }
 .arms-table td.better { color: var(--status-nominal); }
+.tone-light .arms-table td.better, .arms-table.on-light td.better { color: #177a43; } /* text-weight green: 5.4:1 on white */
 .arms-table td.worse { color: var(--status-threat); }
 
 /* --- moat, odc, labels ------------------------------------------------- */

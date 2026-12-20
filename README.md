@@ -1,10 +1,20 @@
 # vantage.industries
 
-The public site for Vantage, built around a working simulation of what Vantage does: a
-24-satellite computing constellation, run by one deterministic engine in the visitor's
-browser, in which Vantage predicts hardware faults, protects AI computation from
-radiation, and moves workloads between satellites. Hand-written static HTML, CSS, and
-vanilla JS. **No build step, no framework, no package.json.**
+The public site for Vantage. Mission Control has four modes, and the strip under its top
+bar always says which one is on:
+
+- **Live sky**: real satellites from public orbital elements (CelesTrak) and real space
+  weather (NOAA SWPC), positions computed in the browser with SGP4. Read-only: Vantage is
+  not connected to any satellite shown.
+- **Guided scenario** and **Sandbox**: a simulated 24-satellite computing constellation,
+  run by one deterministic engine in the visitor's browser, in which Vantage predicts
+  hardware faults, protects AI computation from radiation, and moves workloads between
+  satellites. The sandbox can fly the real orbits of 24 Iridium or OneWeb satellites.
+- **Replay**: a visitor's own telemetry file, played through the same detectors and
+  decision engine. It stays in their browser.
+
+Every value carries a badge: Live data, Model, Simulated or Imported. Hand-written static
+HTML, CSS, and vanilla JS. **No build step, no framework, no package.json.**
 
 Live at **[vantage.industries](https://vantage.industries)**.
 
@@ -33,17 +43,32 @@ simulated and marked so. Read [`sim/README.md`](sim/README.md) before changing t
 and [`IMPLEMENTATION.md`](IMPLEMENTATION.md) for what is built and what is open.
 
 ```bash
-node --test tests/*.test.mjs   # engine tests, Node 20+
-node tests/acceptance.cjs      # the fifteen-point acceptance test (needs Playwright + Chromium)
-node tools/build-corpus.mjs    # regenerate data/ (simulated corpus and learning experiment)
+bash tests/run-all.sh                     # everything below, one suite per mode
+node --test tests/*.test.mjs              # engine, SGP4, snapshots, pipeline, importer, replay (Node 20+)
+node tests/acceptance.cjs                 # guided scenario and sandbox in headless Chromium (Playwright)
+node tests/acceptance-live.cjs            # Live sky on a fixed snapshot
+node tests/acceptance-replay.cjs          # import the sample, fix its unit, replay, scrub
+node tests/acceptance-ux.cjs              # text floor, hero, tour, keyboard, motion, layouts
+node tools/build-corpus.mjs               # regenerate data/ (simulated corpus and learning experiment)
+node tools/make-telemetry-sample.mjs      # regenerate the synthetic Replay sample and template
+NODE_USE_ENV_PROXY=1 node tools/fetch-live.mjs --force   # refresh data/live by hand (behind a proxy)
 ```
+
+## Real data
+
+`.github/workflows/live-data.yml` runs `tools/fetch-live.mjs` every four hours: it fetches
+CelesTrak GP elements and NOAA SWPC space weather, validates every record (`sky/schema.js`),
+and commits a snapshot to `data/live/` with its source, fetch time and element epochs. The
+pages read only that snapshot; a visitor's browser never calls either service, and a failed
+fetch keeps the last good copy. Terms, credits and accuracy are in
+[`docs/data-sources.md`](docs/data-sources.md). Space-Track is not used.
 
 ## Pages
 
 | Path | Page |
 |---|---|
-| `index.html` | Landing page, with a live constellation running on the engine |
-| `mission-control/` | Mission Control: the guided 60-second satellite failure, then the sandbox |
+| `index.html` | Landing page: the real sky behind the hero, and a live constellation running on the engine |
+| `mission-control/` | Mission Control: Live sky, the guided 60-second failure, the sandbox, and Replay (`?mode=live`, `?mode=sandbox`, `?mode=replay`) |
 | `reliability/` | The Reliability Engine: the computed chain, the incident database, learning |
 | `orbwatch/` | ORBWATCH — the five detection and assessment models |
 | `guardian/` | GUARDIAN — the three response models |
@@ -59,16 +84,21 @@ index.html          landing page
 404.html            not-found page
 design.md           the design system — read before changing anything visual
 
-styles/             tokens.css (design tokens) + site.css (shared components)
-scripts/            site.js, console-preview.js, entry-approach.js, home-live.js
+styles/             tokens.css (design tokens), site.css (shared components), ui.css (badges, dialogs, tour)
+scripts/            site.js, console-preview.js, hero-sky.js, home-live.js
 assets/             images, favicons, og-card, exported engine figures
 
 sim/                the simulation engine (ES modules, browser and Node) — see sim/README.md
-mission-control/    the instrument: index.html, mc.css, js/ (globe, charts, panels, director, app)
+sky/                real satellites: SGP4 (vendored satellite.js), snapshot schemas, CelesTrak and
+                    NOAA parsers, Sun and eclipse, passes, live space weather, the worker, real-orbit seeding
+docs/               data-sources.md (terms, credits, accuracy), telemetry-schema.md (Replay import format)
+mission-control/    the instrument: index.html, mc.css, live.css, replay.css, js/ (app, globe, panels,
+                    director, help, provenance, glossary, live/, replay/)
 reliability/        the Reliability Engine page: index.html, rel.css, js/rel.js
-data/               simulated incident corpus, learned posterior, learning experiment
-tools/              build-corpus.mjs, which generates data/
-tests/              sim.test.mjs (engine), acceptance.cjs (the site, in a headless browser)
+data/               simulated incident corpus, learned posterior, learning experiment;
+                    live/ (the real-data snapshot), samples/ (Replay sample and template)
+tools/              build-corpus.mjs, fetch-live.mjs, make-telemetry-sample.mjs, make-reference.py
+tests/              *.test.mjs (Node), acceptance*.cjs (one per mode, headless browser), fixtures/, run-all.sh
 IMPLEMENTATION.md   what was built against the simulation directive, how it was checked, what is open
 
 orbwatch/           product page
@@ -115,10 +145,11 @@ The landing page's hero, statement, pipeline stages and segment grid are not.
 
 ## Deployment
 
-GitHub Pages, with `CNAME` pointing the custom domain at the repo. There is no CI
-workflow and no build step, so **what is committed is exactly what goes live** — commit
-carefully, and check the deployed page after pushing.
+GitHub Pages, with `CNAME` pointing the custom domain at the repo. There is no build step,
+so **what is committed is exactly what goes live** — commit carefully, and check the
+deployed page after pushing. The only workflow is the live-data refresh, which commits
+`data/live/` and nothing else.
 
 Because nothing is compiled, a broken edit ships as-is. Run the tests, serve the site
-locally and click through `/`, `/mission-control/`, `/reliability/`, `/orbwatch/`,
+locally and click through `/`, `/mission-control/` (all four modes), `/reliability/`, `/orbwatch/`,
 `/guardian/`, `/demo/`, `/visualization/`, and `/contact/` before pushing.

@@ -121,8 +121,8 @@ export function buildInspector(root) {
       ${CHARTS.map((c) => `<div class="chart"><div class="ch"><span>${c.html || esc(c.label)}</span><b data-c="${c.key}">--</b></div><canvas data-cv="${c.key}" aria-label="${c.label} history"></canvas></div>`).join('')}
       <div class="chart-axis"><span data-f="axis0">-30 min</span><span>now</span></div>
     </div>
-    <div class="sec"><h4>Hosted workloads <span class="tag" data-k="phys">Simulated</span></h4><div data-f="wls"></div></div>
-    <div class="sec"><h4>Predictive maintenance <span class="tag">Mathematical model</span></h4><dl class="kv" data-f="pm"></dl>
+    <div class="sec"><h3>Hosted workloads <span class="tag" data-k="phys">Simulated</span></h3><div data-f="wls"></div></div>
+    <div class="sec"><h3>Predictive maintenance <span class="tag">Mathematical model</span></h3><dl class="kv" data-f="pm"></dl>
       <p class="mc-note">Estimated by Vantage from noisy telemetry (recursive least squares on the thermal network and a fitted growth rate for the heat path, energy balance on the battery), compared with the vendor datasheet. The simulator's true values are hidden from it.</p></div>`;
 }
 
@@ -252,20 +252,20 @@ function optionRow(S, o, i, selIdx, canApprove) {
 export function renderVantage(root, sim, ui) {
   const S = sim.S;
   if (S.policy !== 'vantage') {
-    root.innerHTML = `<div class="sec"><h4>Conventional operations</h4><p class="mc-note">This view shows the same constellation operated the conventional way: static checksum protection, onboard load shedding at 25% battery, and a ground team that acts during ground-station passes. There is no onboard diagnosis and no decision record. Switch the view back to <b>With Vantage</b> to see incidents and decisions.</p></div>`;
+    root.innerHTML = `<div class="sec"><h3>Conventional operations</h3><p class="mc-note">This view shows the same constellation operated the conventional way: static checksum protection, onboard load shedding at 25% battery, and a ground team that acts during ground-station passes. There is no onboard diagnosis and no decision record. Switch the view back to <b>With Vantage</b> to see incidents and decisions.</p></div>`;
     return;
   }
   const incs = S.incidents.filter((i) => i.state !== 'dismissed' || ui.showDismissed);
   if (!incs.length) {
     const learned = S.learned && S.learned.n ? `Decisions use incident history: ${S.learned.n} simulated incidents.` : 'Decisions use vendor datasheets only (no incident history).';
-    root.innerHTML = `<div class="sec"><h4>Incidents <span class="tags">${pv('sim')}<span class="tag">Rules-based policy</span></span></h4>
+    root.innerHTML = `<div class="sec"><h3>Incidents <span class="tags">${pv('sim')}<span class="tag">Rules-based policy</span></span></h3>
       <p class="mc-note">No incidents. Vantage is watching ${S.sats.length} satellites: thermal and power prognosis every 30 to 60 s, latch-up and runaway checks every 5 s, known-answer tests every 4 min, and radiation-aware verification on every workload.</p>
       <p class="mc-note">${esc(learned)}</p></div>`;
     return;
   }
   const cur = incs.find((i) => i.id === ui.incidentId) || incs[incs.length - 1];
   ui.incidentId = cur.id;
-  const list = incs.slice().reverse().map((i) => `<button type="button" class="inc-row" data-inc="${i.id}" aria-selected="${i.id === cur.id}">
+  const list = incs.slice().reverse().map((i) => `<button type="button" class="inc-row" data-inc="${i.id}" aria-pressed="${i.id === cur.id}">
       <span class="a">#${i.id} ${esc(i.title)} · ${esc(i.satId)}</span><span class="state" data-tone="${STATE_TONE[i.state] || 'none'}">${STATE_LABEL[i.state] || i.state}</span>
       <span class="b">opened ${tplus(i.openedAt)}${i.closedAt != null ? ` · closed ${tplus(i.closedAt)}` : ''}${i.decisions.length ? ` · ${i.decisions.length} decision${i.decisions.length > 1 ? 's' : ''}` : ''}</span></button>`).join('');
 
@@ -290,7 +290,7 @@ export function renderVantage(root, sim, ui) {
     decHtml = `${tabs}
       <p class="mc-note" style="margin:0 0 8px">${dec.noValid ? '<b style="color:var(--status-threat)">No valid recovery action exists.</b> ' : ''}Each option was simulated 30 min ahead on Vantage's belief about this hardware (${dec.learnedApplied ? 'datasheet corrected by incident history' : 'datasheet only'}), then checked against hard constraints and scored with the <b>${esc(dec.priorities)}</b> priority weights.${dec.override ? ' Operator overrode the recommendation.' : ''}</p>
       <div class="opts">${order.map(({ o, i }) => optionRow(S, o, i, dec.selectedIndex, canApprove)).join('')}</div>
-      <h4 style="margin:14px 0 6px">Why this action</h4>
+      <h3 style="margin:14px 0 6px">Why this action</h3>
       <ul class="why">${dec.rationale.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`;
   }
   let outcome = '';
@@ -298,7 +298,7 @@ export function renderVantage(root, sim, ui) {
     const o = cur.outcome, pr = o.predicted;
     const faults = cur.truth && cur.truth.faults ? cur.truth.faults.map((f) => `${f.type}${f.pre ? ' (present at start)' : ` at ${clock(f.t)}`}`).join(', ') : '';
     const match = cur.truth ? (cur.truth.matched === true ? 'diagnosis matched the injected fault' : cur.truth.matched === false ? 'diagnosis did not match' : 'no fault injected on this satellite') : '';
-    outcome = `<div class="sec"><h4>Measured outcome <span class="tag" data-k="phys">Simulated physics</span></h4><dl class="kv">
+    outcome = `<div class="sec"><h3>Measured outcome <span class="tag" data-k="phys">Simulated physics</span></h3><dl class="kv">
       <dt>Result</dt><dd${STATE_TONE[cur.state] === 'fault' ? ' data-tone="fault"' : ''}>${STATE_LABEL[cur.state] || cur.state}</dd>
       <dt>Peak junction, measured vs predicted</dt><dd>${o.peakTj != null ? o.peakTj.toFixed(1) : '--'} vs ${pr && pr.peakTj != null && isFinite(pr.peakTj) ? pr.peakTj.toFixed(1) : '--'} °C</dd>
       <dt>Confirmation to close</dt><dd>${mins(o.recoverySec)}</dd>
@@ -307,19 +307,19 @@ export function renderVantage(root, sim, ui) {
       <dt>Energy spent by the response</dt><dd>${wh(o.energyWh)}</dd>
       <dt>Ground truth (hidden during the incident)</dt><dd>${esc(faults || 'none')}</dd>
       <dt>Diagnosis check</dt><dd>${esc(match)}</dd>
-      </dl><h4 style="margin:12px 0 6px">What the record teaches <span class="tag">Experimental learning</span></h4><ul class="diag">${lessons(cur).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
+      </dl><h3 style="margin:12px 0 6px">What the record teaches <span class="tag">Experimental learning</span></h3><ul class="diag">${lessons(cur).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
   }
   const reeval = cur.reevaluations ? `<p class="mc-note">Re-evaluated ${cur.reevaluations} times while holding safe; still no valid action: ${esc((cur.lastReeval && cur.lastReeval.blocking || []).join('; '))}</p>` : '';
 
   root.innerHTML = `
-    <div class="sec"><h4>Incidents <span class="tags">${pv('sim')}<span>${incs.length}</span></span></h4><div class="inc-list">${list}</div></div>
-    <div class="sec"><h4>#${cur.id} ${esc(cur.title)} · ${esc(cur.satId)} <span class="state" data-tone="${STATE_TONE[cur.state] || 'none'}">${STATE_LABEL[cur.state] || cur.state}</span></h4>
+    <div class="sec"><h3>Incidents <span class="tags">${pv('sim')}<span>${incs.length}</span></span></h3><div class="inc-list">${list}</div></div>
+    <div class="sec"><h3>#${cur.id} ${esc(cur.title)} · ${esc(cur.satId)} <span class="state" data-tone="${STATE_TONE[cur.state] || 'none'}">${STATE_LABEL[cur.state] || cur.state}</span></h3>
       ${tl}${reeval}</div>
-    <div class="sec" id="sec-options"><h4>Recovery options <span class="tag">Rules-based policy</span></h4>${decHtml}</div>
+    <div class="sec" id="sec-options"><h3>Recovery options <span class="tag">Rules-based policy</span></h3>${decHtml}</div>
     ${outcome}
-    <div class="sec"><h4>Diagnosis <span class="tag">Mathematical model</span></h4>${diag || '<p class="mc-note">Pending confirmation.</p>'}</div>
-    <div class="sec"><h4>Conditions at confirmation</h4>${cond}</div>
-    <div class="sec"><h4>Precursors</h4>${prec}</div>`;
+    <div class="sec"><h3>Diagnosis <span class="tag">Mathematical model</span></h3>${diag || '<p class="mc-note">Pending confirmation.</p>'}</div>
+    <div class="sec"><h3>Conditions at confirmation</h3>${cond}</div>
+    <div class="sec"><h3>Precursors</h3>${prec}</div>`;
 }
 
 /* ------------------------------------------------------------------ */
