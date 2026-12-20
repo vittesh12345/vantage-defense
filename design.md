@@ -37,8 +37,8 @@ The original dark-only names (`--surface-canvas`, `--surface-panel`, `--text-pri
 
 | Role | Token | Value |
 |------|-------|-------|
-| micro | `--text-micro` | 11px (mono indices, tags) |
-| caption | `--text-caption` | 12.5px (eyebrows, fine print) |
+| micro | `--text-micro` | 13px (mono indices, tags; 13px is the floor for all text) |
+| caption | `--text-caption` | 13px (eyebrows, fine print) |
 | body-sm / md / lg | | 14 / 16 / 19px |
 | lede | `--text-lede` | `clamp(19px, 1.6vw, 23px)` |
 | h3 | `--text-h3` | `clamp(21px, 2.2vw, 28px)` |
@@ -359,3 +359,26 @@ fault.
 was also overriding the page head's top padding, so on phones the eyebrow ran into the
 floating pill on ORBWATCH, GUARDIAN and Reliability. `.page-head` now keeps the pill's
 clearance under 560px.
+
+
+---
+
+## The UI kit (`styles/ui.css`) and product rules (2026-12)
+
+Shared by the homepage and Mission Control.
+
+- **Text floor: 13px.** Nothing on any page is set smaller. `--text-micro` and `--text-caption` are 13px. `tests/acceptance-ux.cjs` checks every visible text node on ten pages.
+- **Provenance badges** say where a value comes from. Each kind has its own shape as well as its own colour, so it reads without colour vision:
+
+  | Kind | Glyph | Colour | Meaning |
+  |---|---|---|---|
+  | Live data | ● filled dot | `--pv-live` | fetched from a public source, with source and time |
+  | Model | ◆ diamond | `--pv-model` | computed in the browser from live inputs |
+  | Simulated | ◌ dashed ring | `--pv-sim` | from the simulation engine |
+  | Imported | ▲ triangle | `--pv-imported` | from a file the visitor imported |
+
+  A badge beside a value covers that value. A badge on a heading covers everything under the heading.
+- **Labels and figures**: product labels are sentence case in Geist; figures, IDs and times are Geist Mono. Uppercase tracked mono is reserved for status chips (NOMINAL, WATCH).
+- **Glossary terms**: an acronym's first appearance in a panel is a `term()` button with a dotted underline. It opens on hover or focus.
+- **Motion**: `html[data-motion="reduce"]` stops CSS animation, camera drift and camera flights. It follows the system setting until the visitor changes it in Help.
+- **Copy**: plain words first, no em dashes, and nothing that implies Vantage is connected to a real satellite.

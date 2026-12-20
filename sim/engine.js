@@ -38,6 +38,7 @@ export const DEFAULTS = Object.freeze({
   learned: null,              // vendor knowledge from incident history
   raanOffsetDeg: 0,
   phaseOffsetDeg: 0,
+  orbits: null,               // optional: 24 real orbits (sky/seed.js); null = Walker 24/3/1
   pre: [],                    // conditions present before the run starts
   injections: [],             // [{ t, type, sat, params }]
   histEvery: 2,               // record history every N steps (10 s)

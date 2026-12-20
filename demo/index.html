@@ -68,14 +68,14 @@
   /* A compact ghost control. The site's .btn is 44px tall by rule, which is
      right for a marketing page and too heavy for a console header, so these
      stay small on precise pointers and reach 44px on coarse ones below. */
-  .chip-btn{font-family:var(--font-mono);font-size:10.5px;color:var(--text-muted);background:transparent;border:1px solid var(--rule-edge);
+  .chip-btn{font-family:var(--font-mono);font-size:13px;color:var(--text-muted);background:transparent;border:1px solid var(--rule-edge);
             border-radius:var(--radius-xs);padding:7px var(--spacing-12);cursor:pointer;
             transition:border-color var(--motion-fast) var(--motion-ease-out),color var(--motion-fast) var(--motion-ease-out)}
   .chip-btn:hover{border-color:var(--text-primary);color:var(--text-primary)}
   /* The escape hatch out of the timed replay, and the one control a visitor is
      most likely to want. Priority is carried by border and label brightness:
      the system never fills a button, so this is no longer a solid block. */
-  .chip-btn.lead{color:var(--text-primary);border-color:rgba(255,255,255,.42);font-size:11.5px;letter-spacing:.04em;padding:7px var(--spacing-16)}
+  .chip-btn.lead{color:var(--text-primary);border-color:rgba(255,255,255,.42);font-size:13px;letter-spacing:.04em;padding:7px var(--spacing-16)}
   .chip-btn.lead:hover{border-color:var(--text-primary)}
   .back-link{font-family:var(--font-mono);font-size:var(--text-micro);color:var(--text-faint);transition:color var(--motion-fast) var(--motion-ease-out)}
   .back-link:hover{color:var(--text-primary)}
@@ -92,7 +92,7 @@
   .ev:hover{background:var(--surface-chrome)}
   .ev.sel{background:var(--surface-chrome);border-color:var(--rule-edge)}
   .ev .ts{font-family:var(--font-mono);font-size:var(--text-micro);color:var(--text-faint)}
-  .ev .kind{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.1em;padding:2px 7px;border-radius:var(--radius-xs);text-align:center;white-space:nowrap}
+  .ev .kind{font-family:var(--font-mono);font-size:13px;letter-spacing:.1em;padding:2px 7px;border-radius:var(--radius-xs);text-align:center;white-space:nowrap}
   /* Five event kinds, three of which map to a real status. The other two, SYS
      and DETECT/PATTERN-class info, are not states and so carry no status
      color: they separate on text tier and rule weight instead. This is what
@@ -113,25 +113,25 @@
   .detail .hint{color:var(--text-faint);font-size:13px;font-family:var(--font-mono)}
   .detail h2{font-family:var(--font-sans);font-size:19px;font-weight:var(--font-weight-semibold);color:var(--text-primary);letter-spacing:var(--tracking-tight);margin-bottom:4px;text-wrap:balance}
   .detail .meta{font-family:var(--font-mono);font-size:var(--text-micro);color:var(--text-faint);margin-bottom:14px}
-  .sev{display:inline-block;font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;padding:2px var(--spacing-8);border-radius:var(--radius-xs);margin-left:var(--spacing-8);vertical-align:2px}
+  .sev{display:inline-block;font-family:var(--font-mono);font-size:13px;letter-spacing:.1em;padding:2px var(--spacing-8);border-radius:var(--radius-xs);margin-left:var(--spacing-8);vertical-align:2px}
   .sev.HIGH,.sev.CRITICAL{color:var(--status-threat);border:1px solid rgba(255,107,95,.34)}
   .sev.WARNING{color:var(--status-watch);border:1px solid rgba(255,202,22,.34)}
   .sev.ROUTINE,.sev.PASS{color:var(--status-nominal);border:1px solid rgba(58,211,137,.34)}
   .block{border:1px solid var(--rule-edge);border-radius:var(--radius-sm);margin-top:var(--spacing-12);overflow:hidden}
-  .block .bh{font-family:var(--font-mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--text-faint);
+  .block .bh{font-family:var(--font-mono);font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--text-faint);
              padding:var(--spacing-8) var(--spacing-12);border-bottom:1px solid var(--rule-hairline);background:var(--surface-chrome)}
   .block .bc{padding:var(--spacing-12);font-size:13.5px}
   .sig{display:flex;gap:10px;padding:7px 0;border-bottom:1px dashed var(--rule-hairline);align-items:baseline}
   .sig:last-child{border-bottom:none}
-  .sig .mark{color:var(--status-nominal);font-family:var(--font-mono);font-size:12px;flex:0 0 auto}
-  .sig .name{font-family:var(--font-mono);font-size:12px;color:var(--text-primary);flex:0 0 175px}
-  .sig .why{color:var(--text-muted);font-size:12.5px}
+  .sig .mark{color:var(--status-nominal);font-family:var(--font-mono);font-size:13px;flex:0 0 auto}
+  .sig .name{font-family:var(--font-mono);font-size:13px;color:var(--text-primary);flex:0 0 175px}
+  .sig .why{color:var(--text-muted);font-size:13px}
   /* Applied to a <span>. Without display:block the border only draws at the
      start of the first line fragment and the end of the last when the quote
      wraps, and the padding lands on the wrong edges. */
-  .rationale{display:block;font-family:var(--font-mono);font-size:12.5px;color:var(--text-body);background:var(--surface-canvas);border:1px solid var(--rule-hairline);
+  .rationale{display:block;font-family:var(--font-mono);font-size:13px;color:var(--text-body);background:var(--surface-canvas);border:1px solid var(--rule-hairline);
              border-radius:var(--radius-sm);padding:10px var(--spacing-12);margin-top:6px;line-height:1.7}
-  .note{margin-top:var(--spacing-12);font-size:12.5px;color:var(--text-muted)}
+  .note{margin-top:var(--spacing-12);font-size:13px;color:var(--text-muted)}
   .note b{color:var(--text-body)}
 
   /* about strip */

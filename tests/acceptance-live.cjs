@@ -120,7 +120,7 @@ function serve() {
     });
 
     await check('L5', 'Real space weather appears with its source and time', async () => {
-      const r = await page.evaluate(() => [...document.querySelectorAll('#lp-sw-h ~ dl .kv')].map((k) => ({ t: k.innerText.replace(/\s+/g, ' '), pv: k.querySelector('.pv') && k.querySelector('.pv').title })));
+      const r = await page.evaluate(() => [...document.querySelectorAll('#lp-sw-h ~ dl .kv-row')].map((k) => ({ t: k.innerText.replace(/\s+/g, ' '), pv: k.querySelector('.pv') && k.querySelector('.pv').title })));
       must(r.length >= 4, 'four live values');
       must(r.every((x) => /ago|at \d/.test(x.t) && /^Live data/.test(x.pv)), 'each with time and a live badge');
       must(/NOAA/.test(await page.evaluate(() => document.querySelector('#lp-sw-h .pv').title)), 'source named');
@@ -142,7 +142,7 @@ function serve() {
 
     await check('L7', 'Every value carries a provenance badge', async () => {
       const r = await page.evaluate(() => {
-        const rows = [...document.querySelectorAll('#live-panel .kv, #live-drawer .kv')];
+        const rows = [...document.querySelectorAll('#live-panel .kv-row, #live-drawer .kv-row')];
         const missing = rows.filter((k) => !k.querySelector('.pv')).map((k) => k.innerText);
         const passes = document.querySelector('#dr-pass') && document.querySelector('#dr-pass').closest('.dr-sec').querySelector('h3 .pv');
         return { n: rows.length, missing, passes: !!passes };

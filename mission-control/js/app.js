@@ -21,6 +21,9 @@ import { tplus, utc, clock, esc, pct } from './format.js';
 import { createLive } from './live/live.js';
 import { pv, legendHtml } from './provenance.js';
 import { installGlossary } from './glossary.js';
+import { applyMotion, helpHtml, createTour, setMotion } from './help.js';
+
+applyMotion();
 
 const DT = 5;
 const MAX_STEPS_PER_FRAME = 48;
@@ -98,8 +101,10 @@ function learnedFor(mode) {
 function presetOf(key) { return PRESETS.find((p) => p.key === key) || PRESETS[0]; }
 
 function buildWorld() {
+  const real = app.orbitSeed && app.orbitSeed.orbits;
   const cfg = presetConfig(app.preset, {
     seed: app.seed, learned: learnedFor(app.history), priorities: app.priorities, approval: app.approval,
+    ...(real ? { orbits: app.orbitSeed.orbits, epochMs: app.orbitSeed.epochMs } : {}),
   });
   app.cfg = cfg;
   app.cmp = new Comparison(cfg);
@@ -213,7 +218,9 @@ function setMode(mode) {
 const MODE_STRIP = {
   live: () => `${pv('live')}<span><b>Live sky.</b> Real satellites from public orbital elements and real space weather. Read-only monitoring: Vantage is not connected to any satellite shown.</span>`,
   guided: () => `${pv('sim')}<span><b>Guided scenario.</b> A 60-second story on a simulated 24-satellite constellation. Every number comes from the simulation engine running in your browser.</span>`,
-  sandbox: () => `${pv('sim')}<span><b>Sandbox.</b> A simulated constellation you can break: inject failures and watch Vantage respond. Same seed, same run.</span>`,
+  sandbox: () => (app.orbitSeed
+    ? `${pv('sim')}<span><b>Sandbox on real orbits.</b> The orbits of 24 real ${app.orbitSeed.label} satellites from public elements; everything on board is simulated. Vantage is not connected to them.</span>`
+    : `${pv('sim')}<span><b>Sandbox.</b> A simulated constellation you can break: inject failures and watch Vantage respond. Same seed, same run.</span>`),
   replay: () => `${pv('imported')}<span><b>Replay.</b> Your imported telemetry, played through Vantage's detectors and decision engine. It stays in this browser.</span>`,
 };
 
@@ -311,7 +318,46 @@ function startGuided() {
   app.director.start(app.cfg, GUIDED.focusSat);
 }
 
-function loadScenario() {
+/* Real orbits for the sandbox: the core part of the live snapshot, 24
+   satellites of one constellation at the snapshot's fetch time (sky/seed.js).
+   Cached per family, so reloading a scenario does not refetch. */
+const orbitCache = new Map();
+async function orbitSeedFor(family) {
+  if (family === 'walker') return null;
+  if (orbitCache.has(family)) return orbitCache.get(family);
+  const [{ loadManifest, loadPart }, { orbitsFromObjects, SEED_FAMILIES }] = await Promise.all([import('../../sky/catalog.js'), import('../../sky/seed.js')]);
+  const base = '../data/live';
+  const m = await loadManifest(base);
+  if (m.parts.core.status === 'missing') throw new Error('the snapshot has no orbital elements');
+  const part = await loadPart(base, m.parts.core);
+  const epochMs = Math.floor(Date.parse(m.parts.core.fetchedAt) / 60000) * 60000;
+  const orbits = orbitsFromObjects(part.objects, family, epochMs);
+  if (!orbits) throw new Error(`the snapshot does not hold three planes of eight ${SEED_FAMILIES[family].label} satellites`);
+  const seed = { family, label: SEED_FAMILIES[family].label, epochMs, orbits };
+  orbitCache.set(family, seed);
+  return seed;
+}
+
+function orbitsNote() {
+  const f = $('sc-orbits').value;
+  const o = app.orbitSeed;
+  $('sc-orbits-note').textContent = f === 'walker'
+    ? 'A Walker 24/3/1 constellation, the same in every run.'
+    : o && o.family === f
+      ? `Orbits of 24 real ${o.label} satellites from public elements at ${utc(o.epochMs, 0).slice(0, 16)} UTC, then flown by the simulator. Only the orbits are real; everything on board is simulated.`
+      : `Uses the orbits of 24 real ${f === 'iridium' ? 'Iridium' : 'OneWeb'} satellites from the live snapshot. Only the orbits are real; everything on board is simulated.`;
+}
+
+async function loadScenario() {
+  const fam = $('sc-orbits').value;
+  try {
+    app.orbitSeed = await orbitSeedFor(fam);
+  } catch (err) {
+    app.orbitSeed = null;
+    $('sc-orbits').value = 'walker';
+    banner(`Real orbits are not available (${err.message || err}). Loaded the simulated constellation instead.`);
+  }
+  orbitsNote();
   app.preset = $('sc-preset').value;
   app.seed = Math.max(1, Math.min(2147483647, Math.floor(+$('sc-seed').value || GUIDED.seed)));
   app.priorities = $('sc-prio').value;
@@ -325,7 +371,9 @@ function loadScenario() {
   app.limitT = null;
   setSpeed(30);
   app.story.hidden = true;
-  banner(`${presetOf(app.preset).label}, seed ${app.seed}. Same seed and same actions reproduce this run exactly.`);
+  banner(app.orbitSeed
+    ? `${presetOf(app.preset).label}, seed ${app.seed}, on the orbits of 24 real ${app.orbitSeed.label} satellites. Same snapshot, seed and actions reproduce this run exactly.`
+    : `${presetOf(app.preset).label}, seed ${app.seed}. Same seed and same actions reproduce this run exactly.`);
 }
 
 function syncScenarioForm() {
@@ -416,7 +464,8 @@ function makeStory() {
       $('story-act').textContent = `Act ${act + 1} of 6 · ${ACTS[act]}`;
       $('story-clock').textContent = `${tplus(app.cmp.v.S.t)} · ${app.hold ? 'held' : `${Math.round(app.speed)}x`}`;
       $('story-title').textContent = title;
-      $('story-text').innerHTML = text;
+      // rewrite only on change, so a glossary term under the pointer survives
+      if (box.dataset.text !== text) { $('story-text').innerHTML = text; box.dataset.text = text; }
       box.dataset.paused = paused ? '1' : '0';
       $('story-facts').innerHTML = (facts || []).map(([k, v]) => `<span>${esc(k)} <b>${esc(v)}</b></span>`).join('');
       const ch = $('story-chain');
@@ -554,6 +603,7 @@ function frame(now) {
 function fillForms() {
   $('inj-type').innerHTML = Object.entries(FAULTS).map(([k, f]) => `<option value="${k}">${esc(f.label)}</option>`).join('');
   $('inj-type').value = 'heatpipe';
+  orbitsNote();
   const satOpts = Array.from({ length: 24 }, (_, i) => `<option value="${i}">SAT-${String(i + 1).padStart(2, '0')}</option>`).join('');
   $('inj-sat').innerHTML = satOpts;
   $('sc-preset').innerHTML = PRESETS.map((p) => `<option value="${p.key}">${esc(p.label)}</option>`).join('');
@@ -585,9 +635,15 @@ function wire() {
       else setPaused(!app.paused);
     }
     if (e.key === 'Escape' && app.mode === 'live' && !typing && app.live.sel >= 0 && !document.querySelector('dialog[open]')) app.liveView.select(-1);
+    if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
+    if (e.key === '?') { e.preventDefault(); openHelp(); }
+    const m = { 1: 'live', 2: 'guided', 3: 'sandbox' }[e.key];
+    if (m) { e.preventDefault(); switchMode(m); }
   });
   for (const b of document.querySelectorAll('.modebar [data-mode]')) b.addEventListener('click', () => switchMode(b.dataset.mode));
-  $('btn-legend').addEventListener('click', () => { $('legend-body').innerHTML = legendHtml(); $('legend-dlg').showModal(); });
+  $('btn-legend').addEventListener('click', openHelp);
+  $('help-body').addEventListener('change', (e) => { if (e.target.id === 'help-motion') setMotion(e.target.checked); });
+  $('help-body').addEventListener('click', (e) => { if (e.target.id === 'help-tour') { $('legend-dlg').close(); app.tour.start(); } });
   for (const b of document.querySelectorAll('.mc-tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
   for (const b of document.querySelectorAll('.mc-worlds button')) {
     b.addEventListener('click', () => { app.world = b.dataset.world; syncWorldButtons(); app.ui.sig = ''; updateAll(true); });
@@ -612,6 +668,7 @@ function wire() {
     if (app.paused) setPaused(false);
   });
 
+  $('sc-orbits').addEventListener('change', orbitsNote);
   $('sc-preset').addEventListener('change', () => { $('sc-desc').textContent = presetOf($('sc-preset').value).summary || ''; });
   $('sc-load').addEventListener('click', loadScenario);
   $('sc-guided').addEventListener('click', startGuided);
@@ -671,8 +728,22 @@ function globeFallback(el) {
   return { update: noop, render: noop, follow: noop, stopFollow: noop, setRadiation: noop, setLinks: noop, userDragged: false, canvas: null };
 }
 
+function openHelp() {
+  $('legend-body').innerHTML = legendHtml();
+  $('help-body').innerHTML = helpHtml();
+  installGlossary($('legend-dlg'));
+  $('legend-dlg').showModal();
+}
+
 async function boot() {
   fillForms();
+  // the tour holds the guided story while it talks, and lets it go after
+  let heldByTour = false;
+  app.tour = createTour({
+    getMode: () => app.mode || 'guided',
+    onStart: () => { if (app.mode !== 'live' && !app.paused) { heldByTour = true; setPaused(true); } },
+    onEnd: () => { if (heldByTour) { heldByTour = false; setPaused(false); } },
+  });
   app.story = makeStory();
   app.director = new Director(app);
   Object.assign(app, { select, showTab, setSpeed, setHold, startProjection, switchMode });
@@ -690,16 +761,19 @@ async function boot() {
   if (mode === 'live') {
     app.mode = null;
     await switchMode('live');
+    app.tour.maybeAutoStart();
     return;
   }
   await ensureSim();
   if (mode === 'sandbox' || (preset && preset !== 'guided') || params.has('sandbox')) {
     if (preset && PRESETS.some((p) => p.key === preset)) $('sc-preset').value = preset;
     if (seed > 0) $('sc-seed').value = String(Math.floor(seed));
-    loadScenario();
+    if (['iridium', 'oneweb'].includes(params.get('orbits'))) $('sc-orbits').value = params.get('orbits');
+    await loadScenario();
   } else {
     startGuided();
   }
+  app.tour.maybeAutoStart();
 }
 
 boot();

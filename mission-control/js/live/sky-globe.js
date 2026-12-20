@@ -97,7 +97,12 @@ function lineObj(max, color, opacity, dashed = false) {
   return l;
 }
 
-export function createSkyGlobe(container, { onPick, onHover, reducedMotion = () => false } = {}) {
+const IMG = (f) => new URL(`../../../visualization/img/${f}`, import.meta.url).href;
+
+/* Options: onPick and onHover for selection; reducedMotion() stops the drift;
+   interactive: false makes a backdrop (no drag, zoom or picking, so the page
+   scrolls through it); cameraAt sets the opening camera position. */
+export function createSkyGlobe(container, { onPick, onHover, reducedMotion = () => false, interactive = true, cameraAt = null, spin = 0.35 } = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'globe-canvas';
   canvas.setAttribute('role', 'img');
@@ -114,15 +119,16 @@ export function createSkyGlobe(container, { onPick, onHover, reducedMotion = () 
   renderer.setClearColor(0x000000, 1);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(36, 1, 0.05, 3000);
-  camera.position.set(-8, 10, 25);
+  camera.position.set(...(cameraAt || [-8, 10, 25]));
   const controls = new OrbitControls(camera, canvas);
+  controls.enabled = interactive;
   controls.enableDamping = true;
   controls.dampingFactor = 0.07;
   controls.rotateSpeed = 0.45;
   controls.enablePan = false;
   controls.minDistance = 7.4;
   controls.maxDistance = 120;
-  controls.autoRotateSpeed = 0.35;
+  controls.autoRotateSpeed = spin;
 
   // star sky and the Earth
   const skyMat = new THREE.MeshBasicMaterial({ color: 0x5a6070, side: THREE.BackSide, depthWrite: false });
@@ -140,11 +146,11 @@ export function createSkyGlobe(container, { onPick, onHover, reducedMotion = () 
   const loader = new THREE.TextureLoader();
   const setMap = (t) => { t.anisotropy = 4; earth.material.uniforms.uMap.value = t; earth.material.uniforms.uHasMap.value = 1; };
   // the small sheet first, for a fast first view; the full one after
-  loader.load('../visualization/img/earth-blue-marble-1k.webp', (t) => {
+  loader.load(IMG('earth-blue-marble-1k.webp'), (t) => {
     setMap(t);
-    loader.load('../visualization/img/earth-blue-marble.webp', setMap);
+    loader.load(IMG('earth-blue-marble.webp'), setMap);
   });
-  loader.load('../visualization/img/night-sky.webp', (t) => { skyMat.map = t; skyMat.color.set(0x70767f); skyMat.needsUpdate = true; });
+  loader.load(IMG('night-sky.webp'), (t) => { skyMat.map = t; skyMat.color.set(0x70767f); skyMat.needsUpdate = true; });
 
   // instanced objects
   const quad = new THREE.PlaneGeometry(1, 1);
@@ -464,7 +470,7 @@ export function createSkyGlobe(container, { onPick, onHover, reducedMotion = () 
       const P = state.cpuPos;
       ring.geometry.attributes.position.setXYZ(0, P[view.sel * 3], P[view.sel * 3 + 1], P[view.sel * 3 + 2]);
       ring.geometry.attributes.position.needsUpdate = true;
-      ring.visible = true;
+      ring.visible = !occluded(P[view.sel * 3], P[view.sel * 3 + 1], P[view.sel * 3 + 2]);
     } else ring.visible = false;
     placeLabel(selLabel, view.sel, view.sel >= 0 ? names[view.sel] || '' : '');
     placeLabel(hovLabel, state.hover !== view.sel ? state.hover : -1, state.hover >= 0 ? names[state.hover] || '' : '');

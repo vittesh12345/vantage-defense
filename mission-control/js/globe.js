@@ -384,7 +384,7 @@ export function createGlobe(container, { onPick, onHover } = {}) {
     // radiation overlay from the engine's own model
     rad.mesh.visible = state.showRad;
     if (state.showRad && Math.abs(S.t - state.radAt) >= 20) {
-      radiationGrid(S.sw, S.t, ALT_KM, RAD_W, RAD_H, rad.grid);
+      radiationGrid(S.sw, S.t, S.sats.length ? S.sats.reduce((a, s) => a + s.alt, 0) / S.sats.length : ALT_KM, RAD_W, RAD_H, rad.grid);
       const k = 1 / Math.log10(300);
       for (let j = 0; j < RAD_H; j++) {
         const dst = (RAD_H - 1 - j) * RAD_W; // grid row 0 is +90 lat; texture row 0 is the south pole
@@ -526,8 +526,11 @@ export function createGlobe(container, { onPick, onHover } = {}) {
       const up = new THREE.Vector3(0, 1, 0);
       const side = new THREE.Vector3().crossVectors(v3, up).normalize();
       const want = v3.clone().multiplyScalar(state.followDist).addScaledVector(up, 2.2).addScaledVector(side, 3.2);
-      const k = 1 - Math.exp(-dt * 1.6);
+      // reduced motion: one cut to the view, then the camera stays put
+      const still = document.documentElement.dataset.motion === 'reduce';
+      const k = still ? 1 : 1 - Math.exp(-dt * 1.6);
       camera.position.lerp(want, k);
+      if (still) state.follow = null;
     }
     controls.update();
     placeLabels();

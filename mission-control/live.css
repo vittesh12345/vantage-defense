@@ -1,4 +1,5 @@
-/* Mission Control: modes, Live sky, provenance, glossary.
+/* Mission Control: modes and Live sky. Shared parts (badges, value rows,
+   glossary, notices, dialogs) are in styles/ui.css.
    Same brand as the rest of the site (Geist, Geist Mono, the dark tone of
    styles/tokens.css). Rules: no text under 13px; status colours keep their one
    meaning each; data colours (satellite groups, radiation) never stand for a
@@ -7,20 +8,11 @@
 body.mc {
   --strip-h: 40px;
   --top-h: 56px;
-  --pv-live: #5ec8ff;
-  --pv-model: #c4b3ff;
-  --pv-sim: #b9bdc4;
-  --pv-imported: #ffa7d8;
-  --focus: #ffffff;
 }
 body[data-mode="live"] .sim-only, body[data-mode="replay"] .sim-only { display: none !important; }
 body:not([data-mode="live"]) .live-only { display: none !important; }
 body:not([data-mode="replay"]) .replay-only { display: none !important; }
 
-[hidden] { display: none !important; }
-.sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.skip { position: absolute; left: 8px; top: -60px; z-index: 100; background: var(--fg); color: var(--bg); padding: 10px 14px; border-radius: 4px; font-size: 14px; }
-.skip:focus { top: 8px; }
 .mc :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* --- top bar ------------------------------------------------------------ */
@@ -72,41 +64,6 @@ html[data-motion="reduce"] .time-live[data-live="1"] .tl-state i { animation: no
 .mode-strip b { color: var(--fg); font-weight: 600; }
 .mode-strip span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .mc .mc-grid { height: calc(100vh - var(--top-h) - var(--strip-h)); height: calc(100dvh - var(--top-h) - var(--strip-h)); }
-
-/* --- provenance badges ---------------------------------------------------- */
-.pv { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px; border-radius: 3px; border: 1px solid; font-family: var(--font-mono); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; white-space: nowrap; vertical-align: middle; flex: none; }
-.pv i { font-style: normal; font-size: 13px; line-height: 1; }
-.pv-live { color: var(--pv-live); border-color: color-mix(in srgb, var(--pv-live) 55%, transparent); background: color-mix(in srgb, var(--pv-live) 10%, transparent); }
-.pv-model { color: var(--pv-model); border-color: color-mix(in srgb, var(--pv-model) 55%, transparent); background: color-mix(in srgb, var(--pv-model) 10%, transparent); }
-.pv-sim { color: var(--pv-sim); border-color: var(--pv-sim); border-style: dashed; }
-.pv-imported { color: var(--pv-imported); border-color: color-mix(in srgb, var(--pv-imported) 55%, transparent); background: color-mix(in srgb, var(--pv-imported) 10%, transparent); }
-.pv-i { height: 20px; width: 20px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
-.pv-legend { margin: 0; display: grid; gap: 14px; }
-.pv-legend div { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: start; }
-.pv-legend dt { margin: 0; }
-.pv-legend dd { margin: 0; font-size: 14px; line-height: 1.5; color: var(--fg-muted); }
-
-/* value rows */
-.kvs { margin: 0; display: grid; }
-.kv { display: grid; grid-template-columns: minmax(84px, max-content) minmax(0, 1fr) 20px; gap: 12px; align-items: baseline; min-height: 34px; padding: 7px 0 6px; border-bottom: 1px solid var(--rule); }
-.kv .pv-i { align-self: center; }
-.kv:last-child { border-bottom: 0; }
-.kv dt { font-size: 14px; color: var(--fg-muted); }
-.kv dd { margin: 0; font-family: var(--font-mono); font-size: 14px; color: var(--fg); text-align: right; }
-.kv dd small { font-size: 13px; color: var(--fg-faint); margin-left: 6px; white-space: nowrap; }
-.kv dt, .kv dd { min-width: 0; overflow-wrap: anywhere; }
-
-/* glossary */
-.term { all: unset; cursor: help; border-bottom: 1px dotted currentColor; color: inherit; }
-.term:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
-.gloss-pop { position: fixed; z-index: 200; background: var(--fg); color: var(--bg); border-radius: 6px; padding: 10px 12px; font-size: 14px; line-height: 1.45; box-shadow: 0 10px 30px rgba(0,0,0,.45); pointer-events: none; }
-.gloss-pop b { display: block; margin-bottom: 3px; font-weight: 600; }
-
-/* notices */
-.notice { border: 1px solid var(--rule-strong); border-left-width: 3px; border-radius: 4px; padding: 9px 11px; font-size: 14px; line-height: 1.45; color: var(--fg-muted); margin: 0 0 10px; background: var(--bg-2); }
-.notice b { color: var(--fg); }
-.notice[data-tone="watch"] { border-left-color: var(--status-watch); }
-.notice[data-tone="fault"] { border-left-color: var(--status-threat); }
 
 /* --- left panel: Live sky ------------------------------------------------- */
 .live-panel { padding-bottom: 24px; }
@@ -186,8 +143,63 @@ kbd { font-family: var(--font-mono); font-size: 13px; border: 1px solid var(--ru
 .sky-legend i { width: 8px; height: 8px; border-radius: 50%; }
 .sky-legend i.dim { opacity: .4; }
 
-/* dialog */
-.dlg { max-width: 620px; width: calc(100% - 32px); border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 24px; }
-.dlg::backdrop { background: rgba(0, 0, 0, .6); }
-.dlg h2 { margin: 0 0 16px; font-size: 20px; font-weight: 600; }
-.dlg form { margin-top: 18px; text-align: right; }
+
+/* --- the shell: header, strip and the work area as one column ------------
+   The work area takes whatever height the header leaves, so a header that
+   wraps onto two rows (tablet) cannot push the panels off the screen. */
+@media (min-width: 981px) {
+  body.mc { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+  .mc .mc-top, .mode-strip { flex: none; }
+  .mc .mc-grid { flex: 1 1 auto; min-height: 0; height: auto; }
+}
+
+/* tablet and small laptop: two header rows (brand, modes, help / search, time) */
+@media (max-width: 1180px) {
+  .mc .mc-top { height: auto; min-height: var(--top-h); flex-wrap: wrap; row-gap: 8px; padding: 8px 12px; }
+  .mc-top::after { content: ""; order: 2; flex-basis: 100%; height: 0; }
+  .mc-brand { order: 0; }
+  .modebar { order: 1; }
+  #btn-legend { order: 2; margin-left: auto; }
+  .mc-search { order: 3; flex: 1 1 240px; margin-left: 0; }
+  .mc-clock, .time-live { order: 4; }
+  .mc-speed { order: 5; }
+}
+
+/* tablet portrait: the globe gets its own block and the story follows it,
+   so the story never covers the globe it is talking about */
+@media (max-width: 980px) {
+  body.mc { display: block; height: auto; }
+  .mc .mc-grid { height: auto; }
+  .mc-grid > * { flex: none; }
+  .mc-center { height: auto; overflow: visible; }
+  body[data-mode="live"] .mc-center { height: 62vh; min-height: 340px; }
+  #globe { position: relative; inset: auto; height: 58vh; min-height: 320px; }
+  .mc-story { position: static; width: auto; border-width: 1px 0; border-radius: 0; backdrop-filter: none; background: var(--mc-glass-solid, var(--bg)); }
+  .mc-banner { bottom: auto; top: calc(max(58vh, 320px) - 18px); transform: translate(-50%, -100%); }
+  .mode-strip { height: auto; min-height: var(--strip-h); padding: 8px 12px; white-space: normal; line-height: 1.45; }
+  .mode-strip .pv { align-self: flex-start; }
+  .live-drawer { height: auto; overflow: visible; }
+  .dr-head { position: static; }
+}
+
+/* phone: brand and help, then the three modes across the full width, then
+   search, then time */
+@media (max-width: 560px) {
+  .mc .mc-top { padding: 8px; gap: 8px; }
+  .modebar { order: 3; flex: 1 1 100%; }
+  .modebar button { flex: 1; justify-content: center; padding: 0 6px; }
+  .mb-long { display: none; }
+  #btn-legend { order: 1; }
+  .mc-top::after { order: 1; }
+  .mc-search { order: 4; flex-basis: 100%; }
+  .mc-search kbd { display: none; }
+  .time-live { order: 5; flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; }
+  .time-live .mc-speed { flex: 1; }
+  .time-live .mc-speed button { flex: 1; min-width: 0; }
+  .mc-speed { order: 5; }
+  .mc-clock { display: flex; order: 5; margin-left: 0; text-align: left; }
+  #globe { height: 50vh; min-height: 280px; }
+  .mc-banner { top: calc(max(50vh, 280px) - 18px); }
+  body[data-mode="live"] .mc-center { height: 52vh; min-height: 300px; }
+  .sky-legend { display: none; }
+}
