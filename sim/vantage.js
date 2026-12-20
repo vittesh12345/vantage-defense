@@ -44,12 +44,15 @@ export function vantageStep(S, ctx) {
   for (const sat of S.sats) {
     if (!sat.est) sat.est = initEstimates(sat);
     const e = sat.est;
-    e.plannedUtil = plannedUtil(S, sat);
+    // replay: the file's scheduled utilization, when it has one
+    e.plannedUtil = ctx.plannedUtil ? ctx.plannedUtil(sat) : plannedUtil(S, sat);
     observe(S, sat);
     maintenanceStep(S, ctx, sat, detections);
-    guardStep(S, ctx, sat);
+    // replay of imported telemetry: no flux channel, no verification changes
+    if (!(ctx.skipGuard && ctx.skipGuard(sat))) guardStep(S, ctx, sat);
   }
-  manageIncidents(S, ctx, detections);
+  // replay: drop detections whose channels the imported file does not have
+  manageIncidents(S, ctx, ctx.detectionFilter ? ctx.detectionFilter(detections) : detections);
   closeWindows(S);
   updateStatus(S);
 }
@@ -408,12 +411,41 @@ function runDecision(S, ctx, inc, reason) {
   // the outcome is measured on the workloads of the option that is executed
   // (execute() sets them), never on a recommendation still awaiting approval
   ctx.emit('decision', sat, { incidentId: inc.id, action: dec.selected.action, target: dec.selected.target ?? null, noValid: dec.noValid, n: inc.decisions.length, reason });
-  if (S.approval === 'operator' && !dec.noValid) {
+  // replay of recorded telemetry cannot change what happened: every decision
+  // there is a recommendation, held like one awaiting an operator
+  if (S.replay || (S.approval === 'operator' && !dec.noValid)) {
     inc.state = 'awaiting-approval';
     inc.pending = { decision: dec, rec, rev: S.rev || 0 };
     return;
   }
   execute(S, ctx, inc, dec.selected, rec);
+}
+
+/* Replay of imported telemetry. Nothing there can be executed, so a
+   recommendation stays open while the file still shows the condition, and is
+   made again every REEVAL_SEC from the newer numbers (up to MAX_DECISIONS).
+   When the condition has not been seen for `clearSec`, the incident closes
+   as cleared in the telemetry: whatever ended it happened on the real
+   satellite, not here. */
+export function reviewRecommendations(S, ctx, clearSec = 600) {
+  for (const inc of S.incidents) {
+    if (inc.state !== 'awaiting-approval') continue;
+    const sat = S.sats[inc.sat];
+    if (S.t - inc.lastSeen > clearSec) {
+      inc.pending = null;
+      close(S, ctx, inc, 'cleared');
+      inc.outcome.note = 'Condition no longer seen in the telemetry. The replay cannot say what ended it.';
+    } else if (inc.lastSeen === S.t && S.t - (inc.lastDecisionAt ?? 0) >= REEVAL_SEC && inc.decisions.length < MAX_DECISIONS) {
+      inc.pending = null;
+      runDecision(S, ctx, inc, 'Condition persists in the telemetry');
+    } else if (sat.mode === 'tripped' && !inc.tripped && inc.kind !== 'trip') {
+      inc.tripped = true;
+      inc.trippedAt = S.t;
+      ctx.emit('incident:tripped', sat, { id: inc.id });
+      inc.pending = null;
+      runDecision(S, ctx, inc, 'Processor tripped');
+    }
+  }
 }
 
 /* Operator approval (sandbox): execute any listed option. */
