@@ -1,0 +1,2 @@
+data/live/*.json linguist-generated=true -diff
+tests/fixtures/live/responses/* binary

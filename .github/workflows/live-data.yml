@@ -1,0 +1,55 @@
+# Refreshes data/live/: public orbital elements (CelesTrak) and space weather
+# (NOAA SWPC). The site reads only the committed snapshot, so the browser never
+# calls either service and no key ever reaches it.
+#
+# Cadence: every 4 hours at minute 17 (not on the hour, to spread load). The
+# script itself decides which parts are due (core and space weather every 4 h,
+# the large LEO part every 12 h), following CelesTrak's guidance to fetch each
+# set at most once per update. A failed fetch keeps the last good copy.
+name: Live data
+
+on:
+  schedule:
+    - cron: '17 */4 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Refresh every part now'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch, validate, write
+        run: node tools/fetch-live.mjs ${{ inputs.force && '--force' || '' }}
+      - name: Check every snapshot file against its schema
+        run: node --test tests/live-data.test.mjs
+      - name: Commit if anything changed
+        run: |
+          if [ -z "$(git status --porcelain -- data/live)" ]; then
+            echo "No change."
+            exit 0
+          fi
+          git config user.name 'vantage-live-data[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add data/live
+          git commit -m "Live data: $(date -u +%Y-%m-%dT%H:%MZ)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push && exit 0
+            sleep $((i * 10))
+          done
+          exit 1

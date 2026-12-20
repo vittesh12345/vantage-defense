@@ -1,0 +1,9 @@
+{
+ "recordedAt": "2026-12-20T21:50:29.440Z",
+ "note": "Responses recorded from CelesTrak and NOAA SWPC on this date with tools/fetch-live.mjs --record, gzipped. The two real-time solar wind files were trimmed to their last 24 hours; nothing else was edited.",
+ "expect": {
+  "core": 1018,
+  "leo": 15164,
+  "kpLatest": 1.33
+ }
+}
