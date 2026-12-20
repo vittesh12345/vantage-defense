@@ -219,7 +219,7 @@ export function createReplay(app, els) {
         <div><p class="dr-kicker"><i class="st" id="rp-st" aria-hidden="true"></i><span id="rp-st-txt"></span></p><h2>${esc(s.id)} <span>${esc(s.arch)}, datasheet ${esc(s.profile)}</span></h2></div>
         <p class="rp-now num" id="rp-now" aria-live="off"></p>
       </div>
-      <div class="rp-charts">${defs.map((d) => `
+      <div class="rp-charts" tabindex="0" role="region" aria-label="Charts for the selected satellite">${defs.map((d) => `
         <figure class="rp-chart" data-chart="${d.id}">
           <figcaption><span class="rp-ct">${esc(d.title)} ${pvi(d.kind, d.note || '')}</span><b class="num" data-val="${d.id}"></b></figcaption>
           <canvas role="img" aria-label="${esc(d.title)} over the whole file. Click to move the cursor." data-cv="${d.id}"></canvas>

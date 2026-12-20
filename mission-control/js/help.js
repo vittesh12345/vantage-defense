@@ -63,10 +63,11 @@ export function helpHtml() {
 
 function steps(mode) {
   const all = [
-    { sel: '.modebar', title: 'Three ways to look', text: 'Live sky shows real satellites, computed from public orbital data. The guided scenario and the sandbox run a simulated constellation. The strip under this bar always says which one you are in.' },
+    { sel: '.modebar', title: 'Four ways to look', text: 'Live sky shows real satellites, computed from public orbital data. The guided scenario and the sandbox run a simulated constellation. Replay plays your own telemetry file through Vantage. The strip under this bar always says which one you are in.' },
     { sel: '.mc-search', title: 'Find any real satellite', text: 'Type a name or a NORAD catalog number, such as ISS or 25544. Press / from anywhere to jump here.' },
     { sel: '#story', modes: ['guided'], title: 'A one-minute failure story', text: 'This card walks through one simulated failure: the event, how Vantage detects it, the decision and the recovery. Skip to the results at any time.' },
     { sel: '#live-drawer', modes: ['live'], title: 'Everything about one object', text: 'Select a satellite on the globe or from search to see where it is, how old its orbital data is, its radiation environment and its next passes over the ground sites.' },
+    { sel: '#replay-panel', modes: ['replay'], title: 'Bring your own telemetry', text: 'Import a CSV or JSON file, or try the sample. The file stays in this browser, and Vantage only recommends: nothing is sent to any spacecraft.' },
     { sel: '.mc-right', modes: ['guided', 'sandbox'], title: 'Everything about one satellite', text: 'Select a satellite on the globe or in the fleet list. Its readings, Vantage\'s decisions and the results appear here.' },
     { sel: '#btn-legend', title: 'Where each number comes from', text: 'Every value carries a badge: Live data, Model or Simulated. This button explains them and lists the keyboard shortcuts.' },
   ];

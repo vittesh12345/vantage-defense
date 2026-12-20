@@ -10,7 +10,7 @@ function pal() {
   const cs = getComputedStyle(document.body);
   const v = (n, d) => (cs.getPropertyValue(n) || '').trim() || d;
   PAL = {
-    fg: v('--fg', '#f4f4f2'), muted: v('--fg-muted', '#a7abb2'), faint: v('--fg-faint', '#787d86'),
+    fg: v('--fg', '#f4f4f2'), muted: v('--fg-muted', '#a7abb2'), faint: v('--fg-faint', '#8d929b'),
     rule: v('--rule', '#2a2d33'), bg: v('--bg', '#0e0f12'),
     watch: v('--status-watch', '#ffca16'), threat: v('--status-threat', '#ff6b5f'), nominal: v('--status-nominal', '#3ad389'),
     imported: v('--pv-imported', '#f0a35e'), model: v('--pv-model', '#7fb6ff'),

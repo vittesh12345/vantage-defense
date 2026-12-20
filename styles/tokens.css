@@ -21,7 +21,7 @@
   --panel:       #ffffff;   /* raised card on a --bg-2 band                    */
   --fg:          #16181c;   /* ink: headings, key figures                     */
   --fg-muted:    #565a62;   /* body, descriptions                             */
-  --fg-faint:    #83878f;   /* labels, timestamps, fine print                 */
+  --fg-faint:    #606469;   /* labels, timestamps, fine print                 */
   --rule:        #e4e3df;   /* hairline: divides inside a container            */
   --rule-strong: #c7c6c1;   /* edge: object perimeters, section boundaries    */
 
@@ -141,7 +141,7 @@
   --panel:       #16181c;
   --fg:          #f4f4f2;
   --fg-muted:    #a7abb2;
-  --fg-faint:    #787d86;
+  --fg-faint:    #8d929b;
   --rule:        #2a2d33;
   --rule-strong: #3c414a;
 

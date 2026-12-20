@@ -199,7 +199,7 @@ function drawCurve(cv, xs, mean, lo, hi, truth, datasheet, yMin, yMax) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const cs = getComputedStyle(cv);
   const fg = cs.getPropertyValue('--fg').trim() || '#16181c';
-  const faint = cs.getPropertyValue('--fg-faint').trim() || '#83878f';
+  const faint = cs.getPropertyValue('--fg-faint').trim() || '#606469';
   const rule = cs.getPropertyValue('--rule').trim() || '#e4e3df';
   const x0 = 4, x1 = w - 4, y0 = 6, y1 = h - 6;
   const xMax = xs[xs.length - 1] || 1;

@@ -304,6 +304,52 @@ Measured on the sample (963 rows, 3 satellites, 54 min):
 | Actions executed | 0 |
 | Replay build time | about 80 ms in Node, under 0.5 s in the browser |
 
+### Phase 5 record: docs, accessibility, performance, acceptance per mode
+
+- [x] Docs: `README.md` (the four modes, real data, every test), `sim/README.md` (new modules,
+  configuration, a section on real data around the engine), `docs/data-sources.md` (sources,
+  terms, where each is credited, accuracy), `docs/telemetry-schema.md` (Phase 4).
+- [x] Credits on the site: CelesTrak and NOAA SWPC in the homepage footer and the hero card,
+  as well as in Live sky (panel, drawer and badge text). Footer links to Live sky and Replay.
+- [x] Accessibility. `--fg-faint` was below 4.5:1 on some grounds (3.2:1 on the light inset,
+  3.9:1 on the dark card): raised to `#606469` (light) and `#8d929b` (dark), at least 4.5:1
+  on every ground of its tone, and `design.md` updated. Value rows keep their badge inside
+  the `dd` (a `dl` row may hold only `dt` and `dd`). Footer column titles are `h2` and the
+  homepage and inspector headings no longer skip levels. Incident rows are toggle buttons
+  (`aria-pressed`). Replay's chart area is a labelled, focusable region. The tour now
+  covers Replay and the keyboard has `4` for it.
+- [x] `tests/run-all.sh`: every suite, one per mode. Live sky and Replay run on fixed inputs
+  (the recorded snapshot in `tests/fixtures/live/`, the synthetic sample in `data/samples/`).
+
+Measured (headless Chromium in a cloud container, software GL, 1440 x 900):
+
+| Check | Result |
+|---|---|
+| Lighthouse accessibility | 100 on `/`, `/mission-control/` (guided, sandbox, Live sky, Replay), `/reliability/`, `/orbwatch/`, `/guardian/`, `/contact/`, `/visualization/`, `/demo/` |
+| axe-core (WCAG 2 A and AA) on Replay with the sample loaded, and on the importer | no violations |
+| First contentful paint / largest contentful paint | homepage 0.3 s / 1.4 to 3.0 s (the hero globe); Mission Control 0.1 s / 0.8 to 1.1 s; Replay 0.1 s / 0.2 s |
+| Live sky with 16,182 objects (instanced, worker) | 8.3 ms per full SGP4 propagation in the worker; about 24 frames per second with software GL after the pixel ratio adapted to 0.75; no long tasks on the main thread in 5 s |
+| Every suite | 68 Node tests; acceptance 18 of 18, Live sky 10 of 10, Replay 9 of 9, design and usability 9 of 9 |
+
+Lighthouse's performance score cannot be read here for pages with a running WebGL scene
+(homepage, guided scenario, sandbox, orbit map): with software GL the main thread never goes
+quiet, so it reports no time to interactive and scores 0. Pages without a running scene
+score 98 to 100. On a machine with a GPU the same pages need a fraction of the frame time
+measured here; the adaptive pixel ratio exists for the machines that do not.
+
+### Done means, checked
+
+| Requirement | Where it is shown |
+|---|---|
+| Live sky positions agree with an independent SGP4, with a stated tolerance; element age visible; stale data flagged | `tests/acceptance-live.cjs` L3 (ISS against python-sgp4 within 0.001°), L8 (passes within 1 s), L4 (age and stale flag); drawer shows epoch, age and error estimate; stale banner and badge (Phase 2) |
+| Space weather shown with source and time, and visibly changes the radiation model | L5 and L6: source, time and "model, not a measurement"; the what-if raises the grid maximum more than twice |
+| Import a sample, fix a mapping error from the importer's message, replay through the detectors | `tests/acceptance-replay.cjs` R2 to R5 |
+| Every number has a badge; nothing simulated presented as real | L7, U8, R6; the mode strip in every mode; `docs/data-sources.md` |
+| A first-time visitor can find a satellite, understand its status and start the guided scenario without help | U2 (homepage hero to Live sky), U3 (tour), L3 (search by name or NORAD ID), the guided entry on the homepage and in the mode bar |
+| Lighthouse accessibility 95 or higher | 100 on every page and mode, above |
+| Smooth with 5,000+ objects | 16,182 objects, worker propagation 8.3 ms, no main-thread long tasks; adaptive quality |
+| All tests pass | `bash tests/run-all.sh` |
+
 ## How to check it yourself
 
 ```bash
@@ -313,6 +359,7 @@ node tests/acceptance.cjs                # whole site in headless Chromium (need
 node tests/acceptance-live.cjs           # Live sky on the fixed snapshot, same requirements
 node tests/acceptance-ux.cjs             # text floor, hero, tour, keyboard, motion, tablet and phone
 node tests/acceptance-replay.cjs         # import the sample, fix its unit, replay, scrub, storage
+bash tests/run-all.sh                    # all of the above, one suite per mode
 node tools/make-telemetry-sample.mjs     # regenerate the synthetic sample and the template
 node tools/build-corpus.mjs              # regenerate the simulated incident corpus
 node tools/fetch-live.mjs --force        # refresh data/live (needs celestrak.org and services.swpc.noaa.gov)
@@ -329,6 +376,7 @@ node tools/fetch-live.mjs --force        # refresh data/live (needs celestrak.or
 | `data/` | Simulated incident corpus, learned posterior, learning experiment. Generated by `tools/build-corpus.mjs`. |
 | `tests/` | Engine tests and the acceptance test. |
 | `docs/telemetry-schema.md` | The import format for Replay, its units, checks and what is modelled. |
+| `docs/data-sources.md` | Data sources, their terms, where they are credited, and accuracy. |
 
 ## 1. The visitor's first 90 seconds
 

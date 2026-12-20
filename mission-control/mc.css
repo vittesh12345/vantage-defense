@@ -171,8 +171,8 @@ body.mc {
 .chart-axis { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 13px; color: var(--fg-faint); margin-top: 4px; }
 
 .sec { padding: 12px 14px 14px; border-bottom: 1px solid var(--rule); }
-.sec h4 { margin: 0 0 8px; font-family: var(--font-sans); font-size: 13px; font-weight: 500; color: var(--fg-faint); display: flex; justify-content: space-between; gap: 8px; }
-.sec h4 .tag { letter-spacing: .1em; }
+.sec h3, .sec h4 { margin: 0 0 8px; font-family: var(--font-sans); font-size: 13px; font-weight: 500; color: var(--fg-faint); display: flex; justify-content: space-between; gap: 8px; }
+.sec h3 .tag, .sec h4 .tag { letter-spacing: .1em; }
 .tag { font-family: var(--font-mono); font-size: 13px; letter-spacing: .1em; text-transform: uppercase; padding: 2px 5px; border: 1px solid var(--rule-strong); border-radius: 2px; color: var(--fg-muted); white-space: nowrap; font-weight: 500; }
 .tag[data-k="phys"] { border-style: dashed; }
 .wl { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 8px; padding: 7px 0; border-top: 1px solid var(--rule); font-size: 13px; }
@@ -190,7 +190,7 @@ body.mc {
 /* incidents and decisions */
 .inc-list { display: grid; gap: 4px; }
 .inc-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 10px; background: var(--bg-2); border: 1px solid var(--rule); border-radius: 3px; cursor: pointer; text-align: left; color: var(--fg); min-height: 44px; }
-.inc-row[aria-selected="true"] { border-color: var(--fg-muted); }
+.inc-row[aria-pressed="true"] { border-color: var(--fg-muted); }
 .inc-row .a { font-size: 13px; font-family: var(--font-sans); }
 .inc-row .b { font-family: var(--font-mono); font-size: 13px; color: var(--fg-faint); grid-column: 1 / -1; }
 .state { font-family: var(--font-mono); font-size: 13px; letter-spacing: .12em; text-transform: uppercase; padding: 2px 5px; border-radius: 2px; border: 1px solid currentColor; height: fit-content; white-space: nowrap; }
@@ -207,7 +207,7 @@ body.mc {
 .opts { display: grid; gap: 4px; }
 .opt { border: 1px solid var(--rule); border-radius: 3px; padding: 8px 10px; background: var(--bg-2); }
 .opt[data-sel="1"] { border-color: var(--fg); background: var(--bg-3); }
-.opt[data-valid="0"] { opacity: .78; }
+.opt[data-valid="0"] { background: transparent; border-style: dashed; }
 .opt-h { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; }
 .opt-h .rk { font-family: var(--font-mono); font-size: 13px; color: var(--fg-faint); }
 .opt-h .lb { font-size: 13px; font-weight: 500; }
@@ -296,7 +296,7 @@ body.mc {
 .mc .pv { font-family: var(--font-mono); }
 .sat-head h3 .pv { margin-left: auto; }
 .story-head .pv { margin-right: 2px; }
-.sec h4 .tags { display: inline-flex; align-items: center; gap: 6px; }
+.sec h3 .tags, .sec h4 .tags { display: inline-flex; align-items: center; gap: 6px; }
 .pane-pv { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 14px; color: var(--fg-muted); }
 .mc-box h2:has(.h2-l) { flex-wrap: wrap; row-gap: 4px; }
 #fleet-sum { flex-basis: 100%; }
