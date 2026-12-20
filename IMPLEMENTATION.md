@@ -207,6 +207,50 @@ Not done yet, by plan: frame rate on real GPUs with 5,000+ objects is measured i
 (headless Chromium has software GL only, about 20 frames a second there); the Lighthouse
 score is phase 5; the sim panels' small text and the homepage hero are phase 3.
 
+### Phase 3 record: design system and UX redesign
+
+- [x] Homepage hero: the real sky. `scripts/hero-sky.js` draws every object in the snapshot
+  with the Live sky globe and worker, turned to the real sidereal time and lit by the real Sun.
+  A card names one well-known object at a time with its SGP4 position (badged Model), the
+  object count, the snapshot's age and Kp (badged Live data), and says Vantage is not connected
+  to any of them. Both entries sit above the fold: "Simulate a satellite failure" (guided) and
+  "See real satellites now" (Live sky). The old synthetic-catalog backdrop is no longer loaded
+  on the homepage.
+- [x] `styles/ui.css`: the shared kit (provenance badges, value rows, glossary terms, notices,
+  dialogs, the tour, reduced motion), used by the homepage and Mission Control.
+- [x] A 13px floor for all text, site-wide: `--text-micro` and `--text-caption` are 13px and
+  160 smaller declarations were raised. No visible em dashes.
+- [x] Mission Control's simulated modes read like a product rather than a terminal:
+  sentence-case labels in Geist, figures in Geist Mono, and no truncated labels. Every
+  section carries a Simulated badge (strip, fleet, story, inspector, decisions, results and
+  log), and the legend says a heading badge covers everything under it. ABFT, DMR, TMR, SEU
+  and flux index are glossary terms in the inspector and the story.
+- [x] Help (`?`): badge legend, keyboard shortcuts, a reduced-motion switch (follows the
+  system until changed, kept in this browser), and the tour.
+- [x] First-visit tour: five steps beside the parts it describes, with Back, Next and Skip.
+  Escape ends it. It holds the guided story while it talks and never covers the page. It does
+  not start in automated browsers; `?tour=1` forces it.
+- [x] Keyboard: `/` or Ctrl+K search, `1` `2` `3` modes, Space pause, `?` help, Escape. The
+  fleet grid is one tab stop with arrow keys, and every tile has a spoken label.
+- [x] Responsive: the shell is a flex column, so a two-row header (under 1180px) cannot push
+  the panels off screen. Under 980px the globe has its own block and the story follows it.
+  Phones get the three modes across the full width, then search, then time.
+- [x] Sandbox on real orbits (`sky/seed.js`): Orbits can be set to 24 real Iridium or OneWeb
+  satellites (three planes of eight), taken from their SGP4 state at the snapshot time and
+  flown by the simulator's circular orbit model. Only the orbits are real, and the strip, the
+  inspector and the scenario note all say so. Same snapshot, seed and actions give the same run.
+  The default constellation is unchanged. `?mode=sandbox&orbits=iridium` links to it.
+- [x] Tests: `tests/seed.test.mjs`, and `tests/acceptance-ux.cjs` (9 checks).
+
+Measured:
+
+| Check | Result |
+|---|---|
+| Visible text below 13px, 10 pages | none |
+| Homepage globe with real objects | 16,182 objects; the core part is on screen about 0.6 to 0.9 s after navigation (headless, software GL) |
+| Real-orbit seed against SGP4 (Iridium, 24 satellites) | 9 km at the epoch, 50 km after one hour (circular orbits from slightly eccentric ones) |
+| Tablet 820 x 1180 and phone 390 x 844 | no horizontal overflow; no panel over the globe |
+
 ## How to check it yourself
 
 ```bash
@@ -214,6 +258,7 @@ python3 -m http.server 8000             # then open http://localhost:8000
 node --test tests/*.test.mjs             # engine tests, about 8 s, Node 20+
 node tests/acceptance.cjs                # whole site in headless Chromium (needs Playwright)
 node tests/acceptance-live.cjs           # Live sky on the fixed snapshot, same requirements
+node tests/acceptance-ux.cjs             # text floor, hero, tour, keyboard, motion, tablet and phone
 node tools/build-corpus.mjs              # regenerate the simulated incident corpus
 node tools/fetch-live.mjs --force        # refresh data/live (needs celestrak.org and services.swpc.noaa.gov)
 ```

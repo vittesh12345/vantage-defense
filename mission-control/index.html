@@ -21,6 +21,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../styles/tokens.css">
+<link rel="stylesheet" href="../styles/ui.css">
 <link rel="stylesheet" href="mc.css">
 <link rel="stylesheet" href="live.css">
 </head>
@@ -40,7 +41,7 @@
   </a>
   <nav class="modebar" aria-label="Mode">
     <button type="button" data-mode="live" aria-pressed="false"><i class="pvdot pv-live" aria-hidden="true"></i>Live sky</button>
-    <button type="button" data-mode="guided" aria-pressed="false"><i class="pvdot pv-sim" aria-hidden="true"></i>Guided scenario</button>
+    <button type="button" data-mode="guided" aria-pressed="false" aria-label="Guided scenario"><i class="pvdot pv-sim" aria-hidden="true"></i>Guided<span class="mb-long"> scenario</span></button>
     <button type="button" data-mode="sandbox" aria-pressed="false"><i class="pvdot pv-sim" aria-hidden="true"></i>Sandbox</button>
     <button type="button" data-mode="replay" aria-pressed="false" hidden><i class="pvdot pv-imported" aria-hidden="true"></i>Replay</button>
   </nav>
@@ -73,7 +74,7 @@
     </div>
     <button type="button" class="btn btn-now" data-t="now">Now</button>
   </div>
-  <button type="button" class="icon-btn" id="btn-legend" aria-haspopup="dialog" aria-controls="legend-dlg" title="What the badges mean">?</button>
+  <button type="button" class="icon-btn" id="btn-legend" aria-haspopup="dialog" aria-controls="legend-dlg" title="Help: badges, keyboard, motion, tour" aria-label="Help">?</button>
 </header>
 <div class="mode-strip" id="mode-strip" role="status"></div>
 
@@ -82,7 +83,7 @@
     <div id="live-panel" class="live-only live-panel"></div>
     <div class="sim-only">
     <section class="mc-box">
-      <h2>Fleet <span id="fleet-sum" class="mono"></span></h2>
+      <h2><span class="h2-l">Fleet <span class="pv pv-sim" title="Simulated: from the simulation engine, not from any real spacecraft"><i aria-hidden="true">◌</i>Simulated</span></span> <span id="fleet-sum" class="mono"></span></h2>
       <div class="fleet" id="fleet" role="listbox" aria-label="Satellites"></div>
     </section>
 
@@ -99,6 +100,12 @@
       <h2>Scenario</h2>
       <label class="field"><span>Starting conditions</span><select id="sc-preset"></select></label>
       <p class="mc-note" id="sc-desc"></p>
+      <label class="field mt-8"><span>Orbits</span><select id="sc-orbits">
+        <option value="walker">Simulated: 24 satellites, 3 planes at 650 km</option>
+        <option value="iridium">Real orbits: 24 Iridium satellites</option>
+        <option value="oneweb">Real orbits: 24 OneWeb satellites</option>
+      </select></label>
+      <p class="mc-note" id="sc-orbits-note"></p>
       <div class="row2 mt-8">
         <label class="field"><span>Seed</span><input type="number" id="sc-seed" min="1" max="2147483647" step="1" /></label>
         <label class="field"><span>Priorities</span><select id="sc-prio"></select></label>
@@ -125,7 +132,7 @@
     <div id="globe" class="sim-only"></div>
     <div class="loading sim-only" id="loading">Building the constellation</div>
     <div class="mc-story sim-only" id="story" aria-live="polite">
-      <div class="story-head"><span id="story-act">Act 1 of 6</span><span class="paused-tag">PAUSED FOR REVIEW</span><span class="clock" id="story-clock"></span></div>
+      <div class="story-head"><span class="pv pv-sim" title="Simulated: from the simulation engine, not from any real spacecraft"><i aria-hidden="true">◌</i>Simulated</span><span id="story-act">Act 1 of 6</span><span class="paused-tag">PAUSED FOR REVIEW</span><span class="clock" id="story-clock"></span></div>
       <h2 class="story-title" id="story-title">Simulate a satellite failure</h2>
       <p class="story-text" id="story-text"></p>
       <div class="chain" id="story-chain" hidden></div>
@@ -168,6 +175,7 @@
     <div class="mc-pane sim-only" id="pane-vantage" role="tabpanel" aria-labelledby="tab-vantage" hidden></div>
     <div class="mc-pane sim-only" id="pane-results" role="tabpanel" aria-labelledby="tab-results" hidden></div>
     <div class="mc-pane sim-only" id="pane-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+      <p class="pane-pv"><span class="pv pv-sim" title="Simulated: from the simulation engine, not from any real spacecraft"><i aria-hidden="true">◌</i>Simulated</span> Every event below happened in the simulation.</p>
       <div class="log-filter" id="log-filter">
         <button type="button" data-f="all" aria-pressed="true">All</button>
         <button type="button" data-f="vantage" aria-pressed="false">Vantage</button>
@@ -185,9 +193,13 @@
 <script type="importmap">
 { "imports": { "three": "../visualization/vendor/three.module.min.js" } }
 </script>
-<dialog id="legend-dlg" class="dlg" aria-labelledby="legend-h">
-  <h2 id="legend-h">Where each number comes from</h2>
-  <div id="legend-body"></div>
+<dialog id="legend-dlg" class="dlg dlg-help" aria-labelledby="legend-h">
+  <h2 id="legend-h">Help</h2>
+  <section class="help-sec" aria-labelledby="help-pv-h">
+    <h3 id="help-pv-h">Where each number comes from</h3>
+    <div id="legend-body"></div>
+  </section>
+  <div id="help-body"></div>
   <p class="mc-note">Vantage is not connected to, does not operate, and has no access to any real satellite or operator. Real satellites appear only in Live sky, from public data.</p>
   <form method="dialog"><button class="btn btn-primary" type="submit">Close</button></form>
 </dialog>

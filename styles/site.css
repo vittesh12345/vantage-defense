@@ -179,7 +179,7 @@ header{position:fixed;top:var(--header-inset);left:0;right:0;z-index:50;pointer-
 .bp-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--spacing-20);padding:var(--spacing-20) 0;border-top:1px solid var(--rule)}
 .bp-list li:last-child{border-bottom:1px solid var(--rule)}
 .bp-list .bp-label{font-size:var(--text-h3);font-weight:500;letter-spacing:var(--tracking-tight);color:var(--fg)}
-.bp-list .bp-kicker{font-family:var(--font-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--fg-faint)}
+.bp-list .bp-kicker{font-family:var(--font-mono);font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--fg-faint)}
 
 /* --- Framed figure (browser chrome for the console) ---------------------- */
 .frame{background:var(--panel);border:1px solid var(--rule-strong);border-radius:var(--radius-sm);overflow:hidden}
@@ -201,7 +201,7 @@ header{position:fixed;top:var(--header-inset);left:0;right:0;z-index:50;pointer-
 .chap-head{display:flex;align-items:baseline;gap:var(--spacing-24);flex-wrap:wrap;border-top:1px solid var(--rule-strong);padding-top:var(--spacing-24)}
 .chap-designator{font-family:var(--font-mono);font-size:13px;letter-spacing:var(--tracking-label);color:var(--fg)}
 .chap-role{font-weight:600;color:var(--fg);font-size:var(--text-h3);letter-spacing:var(--tracking-tight);line-height:1.15;margin:0}
-.chap-count{margin-left:auto;font-family:var(--font-mono);font-size:12px;color:var(--fg-faint)}
+.chap-count{margin-left:auto;font-family:var(--font-mono);font-size:13px;color:var(--fg-faint)}
 .chap-lede{color:var(--fg-muted);font-size:14px;max-width:72ch;margin-top:var(--spacing-12)}
 .chapter .cap-list{border-top:0;margin-top:var(--spacing-24)}
 
@@ -213,17 +213,17 @@ header{position:fixed;top:var(--header-inset);left:0;right:0;z-index:50;pointer-
 .rail .cell + .cell{border-left:1px solid var(--rule);padding-left:var(--spacing-24)}
 .rail .num{font-family:var(--font-mono);font-size:clamp(23px,2.3vw,31px);font-weight:500;color:var(--fg);line-height:1.1}
 .rail .lbl{font-size:14px;color:var(--fg-muted);margin-top:var(--spacing-8);max-width:32ch}
-.rail-note{max-width:1120px;margin:var(--spacing-20) auto 0;font-family:var(--font-mono);font-size:12px;color:var(--fg-faint);line-height:1.6}
+.rail-note{max-width:1120px;margin:var(--spacing-20) auto 0;font-family:var(--font-mono);font-size:13px;color:var(--fg-faint);line-height:1.6}
 
 /* Product-output figures: the discriminator pair. Landing Evidence band and
    the ORBWATCH page, which is where the proximity model's own proof belongs. */
 .disc-figure{margin:var(--spacing-48) 0 var(--spacing-64)}
-.disc-lead{display:inline-flex;align-items:center;gap:var(--spacing-8);font-family:var(--font-mono);font-size:12px;letter-spacing:var(--tracking-label);text-transform:uppercase;color:var(--fg-faint);margin-bottom:var(--spacing-24)}
+.disc-lead{display:inline-flex;align-items:center;gap:var(--spacing-8);font-family:var(--font-mono);font-size:13px;letter-spacing:var(--tracking-label);text-transform:uppercase;color:var(--fg-faint);margin-bottom:var(--spacing-24)}
 .disc{display:grid;grid-template-columns:1fr 1fr;gap:var(--spacing-24)}
 .disc-case{background:var(--panel);border:1px solid var(--rule-strong);border-radius:var(--radius-sm);padding:var(--spacing-24)}
 .disc-case svg,.disc-case img{width:100%;height:auto;margin:var(--spacing-20) 0}
 .disc-case p{color:var(--fg-muted);font-size:14px}
-.disc-note{margin-top:var(--spacing-20);font-family:var(--font-mono);font-size:12px;color:var(--fg-faint);line-height:1.6;max-width:78ch}
+.disc-note{margin-top:var(--spacing-20);font-family:var(--font-mono);font-size:13px;color:var(--fg-faint);line-height:1.6;max-width:78ch}
 
 /* Closing CTA head: every page ends with the same ask. */
 .cta-head{max-width:60ch;margin-bottom:var(--spacing-40)}
@@ -239,12 +239,12 @@ header{position:fixed;top:var(--header-inset);left:0;right:0;z-index:50;pointer-
 .prod:hover{border-color:var(--fg-faint)}
 .prod-top{display:flex;align-items:baseline;gap:var(--spacing-16);flex-wrap:wrap}
 .prod-designator{font-family:var(--font-mono);font-size:13px;letter-spacing:var(--tracking-label);color:var(--fg)}
-.prod-count{margin-left:auto;font-family:var(--font-mono);font-size:12px;color:var(--fg-faint)}
+.prod-count{margin-left:auto;font-family:var(--font-mono);font-size:13px;color:var(--fg-faint)}
 .prod h3{font-weight:600;color:var(--fg);font-size:var(--text-h3);letter-spacing:var(--tracking-tight);line-height:1.15;margin:var(--spacing-16) 0 var(--spacing-12)}
 .prod p{color:var(--fg-muted);font-size:14px;max-width:46ch}
 .prod-models{list-style:none;margin:var(--spacing-24) 0 var(--spacing-32);border-top:1px solid var(--rule)}
 .prod-models li{display:flex;align-items:center;gap:var(--spacing-12);padding:var(--spacing-12) 0;border-bottom:1px solid var(--rule);font-size:14px;color:var(--fg-muted)}
-.prod-models .i{font-family:var(--font-mono);font-size:12px;color:var(--fg-faint);flex:0 0 auto}
+.prod-models .i{font-family:var(--font-mono);font-size:13px;color:var(--fg-faint);flex:0 0 auto}
 .prod-more{display:inline-flex;align-items:center;gap:var(--spacing-8);margin-top:auto;min-height:44px;font-family:var(--font-mono);font-size:13px;letter-spacing:.04em;color:var(--fg)}
 .prod-more .arrow{transition:transform var(--motion-fast) var(--motion-ease-out)}
 .prod:hover .prod-more .arrow{transform:translateX(4px)}
@@ -256,8 +256,8 @@ header{position:fixed;top:var(--header-inset);left:0;right:0;z-index:50;pointer-
 .page-head .eyebrow{margin-bottom:var(--spacing-20)}
 .page-head h1{font-weight:600;color:var(--fg);font-size:var(--text-h2);line-height:1.03;letter-spacing:var(--tracking-display);max-width:20ch;margin-bottom:var(--spacing-20)}
 .page-head .lede{font-size:var(--text-lede);color:var(--fg-muted);max-width:60ch}
-.page-meta{display:flex;gap:var(--spacing-24);flex-wrap:wrap;margin-top:var(--spacing-32);padding-top:var(--spacing-20);border-top:1px solid var(--rule);font-family:var(--font-mono);font-size:12px;color:var(--fg-faint)}
-.page-back{display:inline-flex;align-items:center;min-height:44px;font-family:var(--font-mono);font-size:12px;letter-spacing:.06em;color:var(--fg-faint);transition:color var(--motion-fast) var(--motion-ease-out)}
+.page-meta{display:flex;gap:var(--spacing-24);flex-wrap:wrap;margin-top:var(--spacing-32);padding-top:var(--spacing-20);border-top:1px solid var(--rule);font-family:var(--font-mono);font-size:13px;color:var(--fg-faint)}
+.page-back{display:inline-flex;align-items:center;min-height:44px;font-family:var(--font-mono);font-size:13px;letter-spacing:.06em;color:var(--fg-faint);transition:color var(--motion-fast) var(--motion-ease-out)}
 .page-back:hover{color:var(--fg)}
 
 /* Graded-against block: GUARDIAN's evidence is text, because the figure
@@ -293,15 +293,15 @@ footer{background:var(--bg-2);color:var(--fg);border-top:1px solid var(--rule);p
 .foot-brand .brand{color:var(--fg);font-size:19px}
 .foot-brand p{color:var(--fg-muted);font-size:var(--text-body-sm);max-width:38ch;margin-top:var(--spacing-16)}
 .social-row{display:flex;gap:var(--spacing-8);flex-wrap:wrap;margin-top:var(--spacing-24)}
-.social{display:inline-flex;align-items:center;height:38px;padding:0 var(--spacing-16);border:1px solid var(--rule-strong);border-radius:var(--radius-pill);font-family:var(--font-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg-muted);transition:border-color var(--motion-fast),color var(--motion-fast)}
+.social{display:inline-flex;align-items:center;height:38px;padding:0 var(--spacing-16);border:1px solid var(--rule-strong);border-radius:var(--radius-pill);font-family:var(--font-mono);font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg-muted);transition:border-color var(--motion-fast),color var(--motion-fast)}
 .social:hover{border-color:var(--fg);color:var(--fg)}
-.foot-col h5{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-faint);margin-bottom:var(--spacing-12);font-weight:600}
+.foot-col h5{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-faint);margin-bottom:var(--spacing-12);font-weight:600}
 .foot-col a,.foot-col .plain{display:flex;align-items:center;min-height:40px;color:var(--fg-muted);font-size:14px;transition:color var(--motion-fast) var(--motion-ease-out)}
 .foot-col a:hover{color:var(--fg)}
 .foot-col .plain{font-family:var(--font-mono);color:var(--fg-faint);user-select:all}
 .foot-bot{display:flex;justify-content:space-between;align-items:center;gap:var(--spacing-16);padding-top:var(--spacing-24);border-top:1px solid var(--rule);flex-wrap:wrap}
 .foot-bot p{font-size:13px;color:var(--fg-faint)}
-.foot-bot .region{display:flex;gap:var(--spacing-16);font-family:var(--font-mono);font-size:12px;letter-spacing:.08em;color:var(--fg-faint)}
+.foot-bot .region{display:flex;gap:var(--spacing-16);font-family:var(--font-mono);font-size:13px;letter-spacing:.08em;color:var(--fg-faint)}
 
 /* --- Reveal --------------------------------------------------------------- */
 .reveal{opacity:0;transform:translateY(20px);transition:opacity var(--motion-reveal) var(--motion-ease-out),transform var(--motion-reveal) var(--motion-ease-out)}
@@ -323,7 +323,7 @@ footer{background:var(--bg-2);color:var(--fg);border-top:1px solid var(--rule);p
    motion. New held-back states are released in each page's <noscript>. */
 
 /* UTC clock in the pill: real system time, the only time on the page. */
-.nav-clock{display:none;font-family:var(--font-mono);font-size:12px;letter-spacing:.06em;color:var(--fg-faint);font-variant-numeric:tabular-nums}
+.nav-clock{display:none;font-family:var(--font-mono);font-size:13px;letter-spacing:.06em;color:var(--fg-faint);font-variant-numeric:tabular-nums}
 @media(min-width:1040.02px){.nav-clock:not(:empty){display:inline}}
 
 /* Scrollspy rail: S/0x designators in the left margin, wide viewports only.
@@ -332,7 +332,7 @@ footer{background:var(--bg-2);color:var(--fg);border-top:1px solid var(--rule);p
    a band. Fixed hexes on purpose: the rail floats over both tones. */
 .rail-spy{display:none}
 @media(min-width:1440px){
-  .rail-spy{display:flex;flex-direction:column;gap:10px;position:fixed;left:28px;top:50%;transform:translateY(-50%);z-index:5;font-family:var(--font-mono);font-size:10px;letter-spacing:.12em;pointer-events:none}
+  .rail-spy{display:flex;flex-direction:column;gap:10px;position:fixed;left:28px;top:50%;transform:translateY(-50%);z-index:5;font-family:var(--font-mono);font-size:13px;letter-spacing:.12em;pointer-events:none}
   .rail-spy span{color:#83878f;opacity:.55;transition:opacity var(--motion-fast) var(--motion-ease-out),color var(--motion-fast) var(--motion-ease-out)}
   .rail-spy span.cur{opacity:1;color:#16181c}
   .rail-spy.on-dark span{color:#787d86}
@@ -386,11 +386,11 @@ body.bg-live .hero{background:transparent}
 .approach-stage.show{opacity:1}
 .approach-stage.settled{z-index:0;transition:none}
 .approach-stage canvas{position:absolute;inset:0;width:100%;height:100%}
-.approach-cap{position:absolute;left:24px;bottom:20px;font-family:var(--font-mono);font-size:12px;letter-spacing:.06em;color:#f4f4f2;transition:opacity 250ms ease-out}
-.approach-cap .sub{margin-top:4px;font-size:11px;color:#787d86}
-.approach-skip{position:absolute;right:24px;bottom:20px;font-family:var(--font-mono);font-size:11px;color:#787d86;transition:opacity 250ms ease-out}
+.approach-cap{position:absolute;left:24px;bottom:20px;font-family:var(--font-mono);font-size:13px;letter-spacing:.06em;color:#f4f4f2;transition:opacity 250ms ease-out}
+.approach-cap .sub{margin-top:4px;font-size:13px;color:#787d86}
+.approach-skip{position:absolute;right:24px;bottom:20px;font-family:var(--font-mono);font-size:13px;color:#787d86;transition:opacity 250ms ease-out}
 .approach-cap.gone,.approach-skip.gone{opacity:0}
-.approach-dtg{position:absolute;right:24px;top:20px;font-family:var(--font-mono);font-size:11px;letter-spacing:.08em;color:#878c95}
+.approach-dtg{position:absolute;right:24px;top:20px;font-family:var(--font-mono);font-size:13px;letter-spacing:.08em;color:#878c95}
 .approach-defense::after{content:"";position:absolute;inset:16px;border:1px solid #3d4552;pointer-events:none}
 /* The parked globe is a door, and its affordance is its own layer ABOVE the
    page rather than part of the stage. The canvas has to stay behind the hero's
@@ -414,7 +414,7 @@ body.bg-live .hero{background:transparent}
 /* The map's standing caveat, placed under the parked globe by the same
    constants that place the globe, and turning into the invitation on hover.
    The two spans are stacked, not swapped, so the line never reflows. */
-.approach-note{position:absolute;right:0;top:0;font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;color:#787d86;white-space:nowrap;cursor:pointer}
+.approach-note{position:absolute;right:0;top:0;font-family:var(--font-mono);font-size:13px;letter-spacing:.06em;color:#787d86;white-space:nowrap;cursor:pointer}
 .approach-note .rest,.approach-note .open{display:block;transition:opacity var(--motion-fast) var(--motion-ease-out)}
 .approach-note .open{position:absolute;right:0;top:0;opacity:0;color:#f4f4f2}
 /* Hovering either the disc or the label swaps the text. */

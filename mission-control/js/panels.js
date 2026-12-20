@@ -4,6 +4,8 @@
 import { PROFILES, LIMITS } from '../../sim/hardware.js';
 import { COMPUTING } from '../../sim/physics.js';
 import { drawSeries } from './charts.js';
+import { pv } from './provenance.js';
+import { term } from './glossary.js';
 import { lessons } from '../../sim/incidents.js';
 import { heatPath, doublingText } from '../../sim/maintenance.js';
 import {
@@ -44,10 +46,26 @@ export function buildFleet(el, S, onSelect) {
       b.dataset.idx = sat.idx;
       b.setAttribute('role', 'option');
       b.innerHTML = `<span class="t1 mono"><span>${sat.id.slice(4)}</span><i>${sat.vendor}</i></span><span class="t2 mono"><em></em></span><span class="rad" aria-hidden="true"></span>`;
+      b.tabIndex = sat.idx === 0 ? 0 : -1;
       b.addEventListener('click', () => onSelect(sat.idx));
       el.appendChild(b);
     }
   }
+  /* One tab stop for the whole grid; arrows move within it (4 columns, two
+     rows per plane), Home and End jump to the ends, Enter or Space selects. */
+  el.setAttribute('aria-orientation', 'horizontal');
+  el.addEventListener('keydown', (e) => {
+    const tiles = [...el.querySelectorAll('.tile')];
+    const i = tiles.indexOf(document.activeElement);
+    if (i < 0) return;
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 4, ArrowUp: -4, Home: -i, End: tiles.length - 1 - i }[e.key];
+    if (step === undefined) return;
+    e.preventDefault();
+    const j = Math.max(0, Math.min(tiles.length - 1, i + step));
+    tiles[i].tabIndex = -1;
+    tiles[j].tabIndex = 0;
+    tiles[j].focus();
+  });
 }
 
 /* One line per satellite: junction and load, or what the processor is doing
@@ -74,6 +92,8 @@ export function updateFleet(el, S, status, selected) {
     const em = b.querySelector('em');
     if (em.textContent !== txt) em.textContent = txt;
     b.title = `${sat.id} · Vendor ${sat.vendor} · ${sat.note || 'nominal'}`;
+    const label = `${sat.id}, vendor ${sat.vendor}, ${st === 'off' ? 'processor off' : st}, ${txt}, simulated`;
+    if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
   }
 }
 
@@ -84,21 +104,21 @@ const CHARTS = [
   { key: 'Tj', label: 'Junction temperature', unit: '°C', limits: [{ v: LIMITS.tWarn, tone: 'watch' }, { v: LIMITS.tTrip, tone: 'threat' }], fmt: (v) => `${v.toFixed(1)} °C` },
   { key: 'pProc', label: 'Processor power', unit: 'W', fmt: (v) => `${v.toFixed(0)} W`, floor: 0 },
   { key: 'util', label: 'Processor utilization', min: 0, max: 1.05, fmt: (v) => `${Math.round(v * 100)}%` },
-  { key: 'verif', label: 'Verification level', min: -0.2, max: 3.2, step: true, fmt: (v) => VERIF_LABEL[VLEVEL[Math.round(v)]] },
-  { key: 'flux', label: 'Particle flux index (log)', min: 0.8, max: 300, log: true, color: '#b48cff', fmt: (v) => v.toFixed(1) },
+  { key: 'verif', label: 'Verification level', html: `Verification level: ${term('abft', 'ABFT')}, ${term('dmr', 'DMR')} or ${term('tmr', 'TMR')}`, min: -0.2, max: 3.2, step: true, fmt: (v) => VERIF_LABEL[VLEVEL[Math.round(v)]] },
+  { key: 'flux', label: 'Particle flux index (log)', html: `Particle ${term('flux', 'flux index')} (log)`, min: 0.8, max: 300, log: true, color: '#b48cff', fmt: (v) => v.toFixed(1) },
   { key: 'soc', label: 'Battery state of charge', min: 0, max: 1, limits: [{ v: LIMITS.socShed, tone: 'watch' }, { v: LIMITS.socSafe, tone: 'threat' }], fmt: (v) => `${Math.round(v * 100)}%` },
 ];
 
 export function buildInspector(root) {
   root.innerHTML = `
     <div class="sat-head">
-      <h3><span data-f="id">SAT</span><span class="mc-chip" data-f="chip">NOMINAL</span></h3>
+      <h3><span data-f="id">SAT</span><span class="mc-chip" data-f="chip">NOMINAL</span>${pv('sim', 'every value on this satellite comes from the simulation engine')}</h3>
       <p data-f="arch"></p>
-      <p data-f="note" class="mono" style="font-size:11.5px"></p>
+      <p data-f="note" class="mono" style="font-size:13px"></p>
     </div>
     <div class="readouts" data-f="readouts"></div>
     <div class="charts">
-      ${CHARTS.map((c) => `<div class="chart"><div class="ch"><span>${c.label}</span><b data-c="${c.key}">--</b></div><canvas data-cv="${c.key}" aria-label="${c.label} history"></canvas></div>`).join('')}
+      ${CHARTS.map((c) => `<div class="chart"><div class="ch"><span>${c.html || esc(c.label)}</span><b data-c="${c.key}">--</b></div><canvas data-cv="${c.key}" aria-label="${c.label} history"></canvas></div>`).join('')}
       <div class="chart-axis"><span data-f="axis0">-30 min</span><span>now</span></div>
     </div>
     <div class="sec"><h4>Hosted workloads <span class="tag" data-k="phys">Simulated</span></h4><div data-f="wls"></div></div>
@@ -121,7 +141,9 @@ export function updateInspector(root, sim, idx, events) {
   const chipText = sat.mode === 'off' ? (sat.offReason === 'safe' ? 'SAFE MODE' : sat.offReason === 'shed' ? 'LOAD SHED' : 'PAYLOAD OFF') : status.toUpperCase();
   chip.textContent = chipText;
   chip.dataset.tone = status;
-  q('arch').textContent = `${P.vendor} · ${P.arch} · plane ${sat.plane + 1}, slot ${sat.slot + 1}`;
+  q('arch').textContent = sat.orbitOf
+    ? `${P.vendor} · ${P.arch} · on the orbit of ${sat.orbitOf.name} (NORAD ${sat.orbitOf.norad}), from its public elements`
+    : `${P.vendor} · ${P.arch} · plane ${sat.plane + 1}, slot ${sat.slot + 1}`;
   q('note').textContent = S.policy === 'vantage' ? (sat.note || 'All channels inside limits.') : 'Conventional operations: no onboard monitoring.';
 
   const tm = sat.tm;
@@ -236,7 +258,7 @@ export function renderVantage(root, sim, ui) {
   const incs = S.incidents.filter((i) => i.state !== 'dismissed' || ui.showDismissed);
   if (!incs.length) {
     const learned = S.learned && S.learned.n ? `Decisions use incident history: ${S.learned.n} simulated incidents.` : 'Decisions use vendor datasheets only (no incident history).';
-    root.innerHTML = `<div class="sec"><h4>Incidents <span class="tag">Rules-based policy</span></h4>
+    root.innerHTML = `<div class="sec"><h4>Incidents <span class="tags">${pv('sim')}<span class="tag">Rules-based policy</span></span></h4>
       <p class="mc-note">No incidents. Vantage is watching ${S.sats.length} satellites: thermal and power prognosis every 30 to 60 s, latch-up and runaway checks every 5 s, known-answer tests every 4 min, and radiation-aware verification on every workload.</p>
       <p class="mc-note">${esc(learned)}</p></div>`;
     return;
@@ -290,7 +312,7 @@ export function renderVantage(root, sim, ui) {
   const reeval = cur.reevaluations ? `<p class="mc-note">Re-evaluated ${cur.reevaluations} times while holding safe; still no valid action: ${esc((cur.lastReeval && cur.lastReeval.blocking || []).join('; '))}</p>` : '';
 
   root.innerHTML = `
-    <div class="sec"><h4>Incidents <span>${incs.length}</span></h4><div class="inc-list">${list}</div></div>
+    <div class="sec"><h4>Incidents <span class="tags">${pv('sim')}<span>${incs.length}</span></span></h4><div class="inc-list">${list}</div></div>
     <div class="sec"><h4>#${cur.id} ${esc(cur.title)} · ${esc(cur.satId)} <span class="state" data-tone="${STATE_TONE[cur.state] || 'none'}">${STATE_LABEL[cur.state] || cur.state}</span></h4>
       ${tl}${reeval}</div>
     <div class="sec" id="sec-options"><h4>Recovery options <span class="tag">Rules-based policy</span></h4>${decHtml}</div>
@@ -329,7 +351,7 @@ function recText(r) {
 
 export function renderResults(root, res, meta) {
   if (!res) {
-    root.innerHTML = `<div class="res-wrap"><p class="res-head">Run the same constellation, with the same seed, faults and particle hits, under three operators and compare what each delivered.</p>
+    root.innerHTML = `<div class="res-wrap"><p class="pane-pv">${pv('sim')}</p><p class="res-head">Run the same constellation, with the same seed, faults and particle hits, under three operators and compare what each delivered.</p>
       <button type="button" class="btn btn-primary btn-block" data-act="project">Compare with and without Vantage</button>
       <p class="mc-note">Projects all three worlds from now to ${meta && meta.untilLabel ? meta.untilLabel : 'one orbit after the start'}. Takes about a second.</p></div>`;
     return;
@@ -346,6 +368,7 @@ export function renderResults(root, res, meta) {
   const n1 = (x) => num(x, 1);
   const hp = (x) => pct(x, 2);
   root.innerHTML = `<div class="res-wrap">
+    <p class="pane-pv">${pv('sim')}</p>
     <p class="res-head">${esc(meta.title)}: ${clock(res.t1)} of simulated time from ${tplus(0)}. Same seed, same faults, same particle hits; only the operator differs. Green or red marks where Vantage did better or worse than riding the event out. <b>Every number is measured from the three simulated worlds; nothing is assumed.</b></p>
     <table class="res">
       <thead><tr><th>Measured</th><th>With Vantage</th><th>Without: ride it out</th><th>Without: power payloads off</th></tr></thead>

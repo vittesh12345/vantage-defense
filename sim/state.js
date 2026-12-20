@@ -135,8 +135,15 @@ export function buildState(cfg) {
   for (let p = 0; p < PLANES; p++) {
     for (let s = 0; s < PER_PLANE; s++) {
       const idx = p * PER_PLANE + s;
-      const el = circularElements(ALT_KM, INC_DEG, p * raanStep + cfg.raanOffsetDeg, s * (360 / PER_PLANE) + p * phase + cfg.phaseOffsetDeg);
+      /* cfg.orbits (optional): 24 circular orbits taken from real satellites'
+         public elements at the epoch (sky/seed.js). Only the orbit changes;
+         the hardware, workloads and faults on board stay simulated. */
+      const o = cfg.orbits && cfg.orbits[idx];
+      const el = o
+        ? circularElements(o.altKm, o.incDeg, o.raanDeg, o.argLatDeg)
+        : circularElements(ALT_KM, INC_DEG, p * raanStep + cfg.raanOffsetDeg, s * (360 / PER_PLANE) + p * phase + cfg.phaseOffsetDeg);
       const sat = makeSatellite(idx, p, s, SLOT_VENDOR[s], el, rng);
+      if (o) sat.orbitOf = { name: o.name, norad: o.norad };
       sat.soc = 0.78 + 0.18 * rng();
       S.sats.push(sat);
     }

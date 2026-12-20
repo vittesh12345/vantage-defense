@@ -51,8 +51,8 @@
   /* Fluid scale. The display tier is the editorial moment: the giant
      capability names and the argument statement. Hierarchy comes from scale
      and tracking, not weight.                                                */
-  --text-micro:    11px;   /* mono tags, indices                              */
-  --text-caption:  12.5px; /* eyebrows, badges, fine print                    */
+  --text-micro:    13px;   /* mono tags, indices (13px is the floor: no text below it) */
+  --text-caption:  13px;   /* eyebrows, badges, fine print                    */
   --text-body-sm:  14px;
   --text-body-md:  16px;
   --text-body-lg:  19px;   /* lede, mission copy                              */

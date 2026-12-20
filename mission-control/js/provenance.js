@@ -48,9 +48,10 @@ export function pvi(kind, note = '') {
 
 /* A value row: label, value, badge. */
 export function kv(label, value, kind, note = '', attrs = '') {
-  return `<div class="kv"${attrs}><dt>${label}</dt><dd>${value}</dd>${pvi(kind, note)}</div>`;
+  return `<div class="kv-row"${attrs}><dt>${label}</dt><dd>${value}</dd>${pvi(kind, note)}</div>`;
 }
 
 export function legendHtml() {
-  return `<dl class="pv-legend">${Object.entries(PROV).map(([k, p]) => `<div><dt>${pv(k)}</dt><dd>${esc(p.desc)}</dd></div>`).join('')}</dl>`;
+  return `<dl class="pv-legend">${Object.entries(PROV).map(([k, p]) => `<div><dt>${pv(k)}</dt><dd>${esc(p.desc)}</dd></div>`).join('')}</dl>
+    <p class="pv-scope">A badge beside a single value applies to that value. A badge on a heading applies to every value under that heading. In the guided scenario and the sandbox, everything is simulated, and the strip under the top bar says so at all times.</p>`;
 }

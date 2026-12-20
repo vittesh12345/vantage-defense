@@ -13,7 +13,8 @@
 import { Simulation } from '../../sim/engine.js';
 import { LIMITS } from '../../sim/hardware.js';
 import { heatPath } from '../../sim/maintenance.js';
-import { esc, clock, pct, mins, VERIF_LABEL, VERIF_LONG } from './format.js';
+import { esc, clock, pct, mins, VERIF_LABEL, VERIF_HTML } from './format.js';
+import { term } from './glossary.js';
 
 export const ACTS = ['Normal operations', 'Radiation event', 'Detection', 'Decision', 'Recovery', 'Results'];
 const ACT_WALL = 10;
@@ -201,7 +202,7 @@ export class Director {
         const prog = sat.est && sat.est.prog;
         title = 'Vantage detects the risk and protects the computation';
         text = v
-          ? `The upset risk on ${sat.id} crossed the tolerance for a critical workload, so Vantage moved <b>${esc(v.wid)}</b> from ${VERIF_LONG[v.from]} to <b>${VERIF_LONG[v.to]}</b>: every result is now computed twice and compared. That protection is not free. Utilization and power rise, and through a heat path running ${(heatPath(sat, S.t).R / sat.D.Rjp).toFixed(1)}x its datasheet the junction heats.`
+          ? `The ${term('seu', 'upset')} risk on ${sat.id} crossed the tolerance for a critical workload, so Vantage moved <b>${esc(v.wid)}</b> from ${VERIF_HTML[v.from]} to <b>${VERIF_HTML[v.to]}</b>: every result is now computed twice and compared. That protection is not free. Utilization and power rise, and through a heat path running ${(heatPath(sat, S.t).R / sat.D.Rjp).toFixed(1)}x its datasheet the junction heats.`
           : `Vantage raises verification on the exposed workloads. Utilization and power rise, and the processor heats.`;
         if (prog && (prog.tWarn != null || prog.tTrip != null)) text += ` Thermal prognosis: <b>${prog.tTrip != null ? `thermal trip in ${mins(prog.tTrip)}` : `85 °C limit in ${mins(prog.tWarn)}`}</b> at this load.`;
         if (inc && inc.state === 'confirming') text += ' Incident opened; confirming against the next reading.';

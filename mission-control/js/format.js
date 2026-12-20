@@ -24,6 +24,14 @@ export function mins(sec) {
   return `${(sec / 60).toFixed(1)} min`;
 }
 export const VERIF_LABEL = { none: 'None', abft: 'ABFT', dmr: 'DMR', tmr: 'TMR' };
+import { term } from './glossary.js';
+/* The same, as HTML with the acronym as a glossary term. */
+export const VERIF_HTML = {
+  none: 'no verification',
+  abft: `checksum validation (${term('abft', 'ABFT')})`,
+  dmr: `duplicate and compare (${term('dmr', 'DMR')})`,
+  tmr: `triple vote (${term('tmr', 'TMR')})`,
+};
 export const VERIF_LONG = {
   none: 'no verification',
   abft: 'checksum validation (ABFT)',
