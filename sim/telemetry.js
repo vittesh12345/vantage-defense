@@ -172,6 +172,9 @@ export function suggestMapping(header, rows = []) {
   return map;
 }
 
+/* The unit to start from for one column mapped to one channel. */
+export function unitGuess(key, header, rows, col) { return defaultUnit(CHANNEL[key], header[col], rows, col); }
+
 function defaultUnit(c, name, rows, col) {
   if (c.kind === 'time') return guessTimeUnit(rows.slice(0, 20).map((r) => r.cells[col]));
   if (c.kind === 'ratio') {
@@ -220,7 +223,7 @@ function parseMode(raw) {
   return null;
 }
 
-const fmtN = (v) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+const fmtN = (v) => (Math.abs(v) >= 1000 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
 
 /* Apply a mapping to parsed rows. Returns the dataset (only valid rows, in
    engine units, sorted per satellite), every row-level problem, problems
