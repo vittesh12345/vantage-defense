@@ -45,11 +45,16 @@ export const FEATURED = [
   { norad: 49260, why: 'Landsat 9 Earth observation' },
 ];
 
+const RATES = [1, 60, 600];
+
 export function createLive(app, els) {
   const params = new URLSearchParams(location.search);
   // tests can point at a fixed snapshot and pin the clock; nothing else can
   const snap = params.get('snapshot');
   const base = snap && /^tests\/fixtures\/live\/[a-z0-9-]+$/.test(snap) ? `../${snap}` : '../data/live';
+  // ?rate=60 or ?rate=600 opens the view sped up (for a demo or a recording);
+  // the header then reads 60x or 600x, never LIVE
+  const urlRate = RATES.includes(+params.get('rate')) ? +params.get('rate') : 1;
   const pinned = params.get('at') && !Number.isNaN(Date.parse(params.get('at'))) ? Date.parse(params.get('at')) : null;
 
   const L = {
@@ -58,7 +63,7 @@ export function createLive(app, els) {
     objects: [], loaded: { core: false, leo: false }, leoLoading: false,
     groupsOn: new Set(GROUP_ORDER), visibleCount: 0,
     sel: -1, selRec: null, selDetail: null, track: null, passes: null,
-    clock: { anchorWall: performance.now(), anchorMs: pinned ?? Date.now(), rate: 1, paused: pinned != null && params.get('paused') === '1' },
+    clock: { anchorWall: performance.now(), anchorMs: pinned ?? Date.now(), rate: urlRate, paused: pinned != null && params.get('paused') === '1' },
     worker: null, seq: 0, inFlight: false, spare: null, lastCost: 0, reqId: 0,
     globe: null, active: false,
   };
@@ -514,6 +519,11 @@ export function createLive(app, els) {
     const off = t - realNow();
     els.timeLabel.textContent = live ? 'LIVE' : L.clock.paused ? 'PAUSED' : `${L.clock.rate}x`;
     els.timeWrap.dataset.live = live ? '1' : '0';
+    // the real-time note: shown only while the view runs at real speed
+    if (els.hint) {
+      const want = live && L.ready && !L.error && !L.hintClosed;
+      if (els.hint.hidden === want) els.hint.hidden = !want;
+    }
     const d = new Date(t);
     els.timeClock.textContent = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} UTC`;
     els.timeOff.textContent = `${utcStr(t, false).slice(0, 10)} · ${live ? 'real time' : Math.abs(off) < 2000 ? 'now' : off > 0 ? `${span(off)} ahead` : `${span(-off)} behind`}`;
@@ -577,6 +587,27 @@ export function createLive(app, els) {
     else if (b.dataset.t === 'back') setClock({ ms: nowMs() - 3600000 });
     else if (b.dataset.t === 'fwd') setClock({ ms: nowMs() + 3600000 });
   });
+
+  if (els.hint) {
+    try { L.hintClosed = sessionStorage.getItem('vantage-sky-hint') === 'closed'; } catch (err) { L.hintClosed = false; }
+    els.hint.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.rate) {
+        setClock({ rate: +b.dataset.rate, paused: false });
+        // the note goes away once time is sped up: keep focus on the control that now shows the rate
+        const t = els.timeWrap.querySelector(`[data-rate="${b.dataset.rate}"]`);
+        if (t) t.focus();
+      } else if (b.dataset.hint === 'close') {
+        L.hintClosed = true;
+        try { sessionStorage.setItem('vantage-sky-hint', 'closed'); } catch (err) { /* private mode */ }
+        syncTime();
+        // focus goes to the speed control in the header, where the same option lives
+        const t = els.timeWrap.querySelector('[data-rate="600"]');
+        if (t) t.focus();
+      }
+    });
+  }
 
   /* search */
   let results = [];

@@ -96,6 +96,9 @@
   .hl-next{min-height:40px;padding:0 12px;border:1px solid var(--rule-strong);border-radius:4px;background:transparent;color:var(--fg-muted);font:inherit;font-size:13px;cursor:pointer}
   .hl-next:hover{color:var(--fg);border-color:var(--fg-muted)}
   .hl-fine{margin:10px 0 0;font-size:13px;line-height:1.45;color:var(--fg-faint)}
+  .hl-motion{margin:12px 0 0;font-size:13px;line-height:1.45;color:var(--fg-muted)}
+  .hl-motion a{color:var(--fg);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+  .hl-motion a:hover{color:var(--pv-live)}
   @media(max-width:1000px){
     .hero{justify-content:flex-start}
     .hero-grid{grid-template-columns:1fr;gap:0}
@@ -316,6 +319,7 @@
           <a class="hl-open" id="hs-open" href="mission-control/?mode=live">Track it in Live sky →</a>
           <button type="button" class="hl-next" id="hs-next">Next object</button>
         </div>
+        <p class="hl-motion">Shown in real time, which is too slow to see from this far out. <a href="mission-control/?mode=live&amp;rate=600">Watch it at 600x →</a></p>
         <p class="hl-fine">Read-only. Vantage is not connected to any satellite shown. Data: CelesTrak, NOAA SWPC.</p>
       </aside>
     </div>

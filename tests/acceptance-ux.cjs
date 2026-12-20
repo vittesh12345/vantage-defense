@@ -105,6 +105,7 @@ function textAudit() {
         cta: document.querySelector('.hero a.btn-solid').getAttribute('href'),
         liveCta: document.querySelector('.hero a.btn-live').getAttribute('href'),
         fine: document.querySelector('.hl-fine').textContent,
+        motion: (document.querySelector('.hl-motion a') || {}).getAttribute ? document.querySelector('.hl-motion a').getAttribute('href') : null,
       }));
       await p.screenshot({ path: path.join(OUT, 'U2-hero.png') });
       must(h.n >= 1000 && /\d/.test(h.count), `${h.n} objects`);
@@ -112,6 +113,7 @@ function textAudit() {
       must(/^mission-control\/\?mode=live&norad=\d+$/.test(h.link), h.link);
       must(h.cta === 'mission-control/' && h.liveCta === 'mission-control/?mode=live', 'both entries');
       must(/not connected/.test(h.fine), 'says read-only');
+      must(h.motion === 'mission-control/?mode=live&rate=600', `real-time note links to 600x: ${h.motion}`);
       await p.context().close();
       return `globe with ${h.n} real objects ${ms} ms after navigation; card: ${h.name}, ${h.pos}`;
     });

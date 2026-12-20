@@ -329,13 +329,28 @@ Measured (headless Chromium in a cloud container, software GL, 1440 x 900):
 | axe-core (WCAG 2 A and AA) on Replay with the sample loaded, and on the importer | no violations |
 | First contentful paint / largest contentful paint | homepage 0.3 s / 1.4 to 3.0 s (the hero globe); Mission Control 0.1 s / 0.8 to 1.1 s; Replay 0.1 s / 0.2 s |
 | Live sky with 16,182 objects (instanced, worker) | 8.3 ms per full SGP4 propagation in the worker; about 24 frames per second with software GL after the pixel ratio adapted to 0.75; no long tasks on the main thread in 5 s |
-| Every suite | 68 Node tests; acceptance 18 of 18, Live sky 10 of 10, Replay 9 of 9, design and usability 9 of 9 |
+| Every suite | 68 Node tests; acceptance 18 of 18, Live sky 11 of 11, Replay 9 of 9, design and usability 9 of 9 |
 
 Lighthouse's performance score cannot be read here for pages with a running WebGL scene
 (homepage, guided scenario, sandbox, orbit map): with software GL the main thread never goes
 quiet, so it reports no time to interactive and scores 0. Pages without a running scene
 score 98 to 100. On a machine with a GPU the same pages need a fraction of the frame time
 measured here; the adaptive pixel ratio exists for the machines that do not.
+
+### After Phase 5: real time, explained
+
+At real speed a low-orbit satellite moves under a pixel a second on the whole-globe
+view, so visitors read Live sky as frozen. The clock stays real time by default (the
+homepage card says "right now"), and:
+
+- a note on the globe says why it looks still and offers 600x and 60x; it shows only
+  while the view runs at real speed and can be closed for the session;
+- `?mode=live&rate=600` (or `rate=60`) opens Live sky sped up, for demos and
+  recordings; the header then reads 600x, never LIVE; any other value falls back to 1x;
+- the homepage card links to that view ("Watch it at 600x");
+- on phones the speed buttons take their own row (600x and +1h overlapped at 390 px).
+
+Checked by L11 and U2; Lighthouse accessibility stays 100 on both pages.
 
 ### Done means, checked
 

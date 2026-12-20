@@ -290,7 +290,7 @@ async function switchMode(mode) {
 function updateModeUrl(mode) {
   const u = new URL(location.href);
   if (mode === 'guided') u.searchParams.delete('mode'); else u.searchParams.set('mode', mode);
-  if (mode !== 'live') u.searchParams.delete('norad');
+  if (mode !== 'live') { u.searchParams.delete('norad'); u.searchParams.delete('rate'); }
   history.replaceState(null, '', u);
 }
 
@@ -750,7 +750,7 @@ async function boot() {
   app.director = new Director(app);
   Object.assign(app, { select, showTab, setSpeed, setHold, startProjection, switchMode });
   app.liveView = createLive(app, {
-    globe: $('sky'), state: $('sky-state'), panel: $('live-panel'), drawer: $('live-drawer'), legend: $('sky-legend'),
+    globe: $('sky'), state: $('sky-state'), panel: $('live-panel'), drawer: $('live-drawer'), legend: $('sky-legend'), hint: $('sky-hint'),
     search: $('sky-search'), results: $('sky-results'),
     timeWrap: $('live-time'), timeLabel: $('lt-label'), timeClock: $('lt-clock'), timeOff: $('lt-off'),
   });

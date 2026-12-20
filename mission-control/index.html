@@ -143,6 +143,14 @@
     <div id="replay-main" class="replay-only rp-main"></div>
     <div id="sky-state" class="sky-state live-only" role="status" hidden></div>
     <div class="sky-legend live-only" id="sky-legend" aria-hidden="true"></div>
+    <div class="sky-hint live-only" id="sky-hint" role="note" aria-labelledby="sky-hint-h" hidden>
+      <p><b id="sky-hint-h">Moving in real time.</b> From this far out a satellite covers less than a pixel a second, so it looks still. The ISS takes about 90 minutes to go once around.</p>
+      <div class="sky-hint-do">
+        <button type="button" class="btn" data-rate="600">Watch at 600x</button>
+        <button type="button" class="btn" data-rate="60">60x</button>
+        <button type="button" class="sky-hint-x" data-hint="close" aria-label="Hide this note"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
+    </div>
     <div id="globe" class="sim-only"></div>
     <div class="loading sim-only" id="loading">Building the constellation</div>
     <div class="mc-story sim-only" id="story" aria-live="polite">

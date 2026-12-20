@@ -203,3 +203,26 @@ kbd { font-family: var(--font-mono); font-size: 13px; border: 1px solid var(--ru
   body[data-mode="live"] .mc-center { height: 52vh; min-height: 300px; }
   .sky-legend { display: none; }
 }
+/* phone: the speed buttons get their own row, so 600x and +1h never collide */
+@media (max-width: 560px) {
+  .time-live .mc-speed { flex: 1 1 100%; order: 3; }
+  .time-live .btn-now { margin-left: auto; }
+}
+
+/* --- the real-time note ----------------------------------------------------
+   At real speed a satellite moves under a pixel a second at this zoom; the note
+   says so and offers the faster rates the header also has. */
+.sky-hint { position: absolute; left: 16px; top: 14px; z-index: 3; max-width: min(400px, calc(100% - 32px)); padding: 12px 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: rgba(10, 12, 16, .86); backdrop-filter: blur(6px); font-size: 14px; line-height: 1.45; color: var(--fg-muted); }
+.sky-hint[hidden] { display: none; }
+.sky-hint p { margin: 0 0 10px; }
+.sky-hint b { color: var(--fg); font-weight: 500; }
+.sky-hint-do { display: flex; align-items: center; gap: 8px; }
+.sky-hint-do .btn { min-height: 36px; }
+.sky-hint-do .btn[data-rate="600"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.sky-hint-do .btn[data-rate="600"]:hover { background: transparent; color: var(--fg); }
+.sky-hint-x { margin-left: auto; width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--fg-muted); cursor: pointer; }
+.sky-hint-x:hover { color: var(--fg); border-color: var(--rule-strong); }
+.sky-hint-x svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.6; fill: none; }
+@media (max-width: 980px) {
+  .sky-hint { left: 10px; top: 10px; max-width: calc(100% - 20px); font-size: 13px; padding: 10px 12px; }
+}

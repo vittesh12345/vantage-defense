@@ -182,6 +182,46 @@ function serve() {
       await waitFor(page, () => document.body.dataset.mode === 'live' && !document.getElementById('sky').hidden, null, 5000, 'back to live');
       return 'guided runs on the simulator, labelled Simulated; Live sky resumes with its selection';
     });
+
+    await check('L11', 'Real time is explained, and the view can be sped up from the globe or the link', async () => {
+      const ctx = page.context();
+      const p = await ctx.newPage();
+      // running (not paused) at real speed: the note shows
+      const base = `${BASE}/mission-control/?mode=live&snapshot=tests/fixtures/live/snapshot&at=${encodeURIComponent(sample.utc)}`;
+      await p.goto(base, { waitUntil: 'domcontentloaded' });
+      await waitFor(p, () => window.__mc.live.ready && !document.getElementById('sky-hint').hidden, null, 15000, 'real-time note');
+      const note = await p.evaluate(() => document.getElementById('sky-hint').innerText);
+      must(/real time/i.test(note) && /600x/.test(note), note);
+      must(!/\u2014/.test(note), 'no em dash');
+      // one click speeds time up; the note goes, the header says 600x, focus lands on that control
+      await p.click('#sky-hint [data-rate="600"]');
+      const a = await p.evaluate(() => ({ rate: window.__mc.live.clock.rate, hidden: document.getElementById('sky-hint').hidden, label: document.getElementById('lt-label').textContent, focus: document.activeElement.closest('#live-time') && document.activeElement.dataset.rate }));
+      must(a.rate === 600 && a.hidden && a.label === '600x' && a.focus === '600', JSON.stringify(a));
+      const t1 = await p.evaluate(() => window.__mc.liveView.nowMs());
+      await sleep(1000);
+      const t2 = await p.evaluate(() => window.__mc.liveView.nowMs());
+      must((t2 - t1) / 1000 > 400, `displayed time advanced ${(t2 - t1) / 1000} s in about 1 s`);
+      // back to now: the note returns; closing it keeps it closed for the session
+      await p.click('#live-time [data-t="now"]');
+      await waitFor(p, () => !document.getElementById('sky-hint').hidden, null, 3000, 'note back at real time');
+      await p.click('#sky-hint [data-hint="close"]');
+      must(await p.evaluate(() => document.getElementById('sky-hint').hidden), 'note closed');
+      await p.reload({ waitUntil: 'domcontentloaded' });
+      await waitFor(p, () => window.__mc.live.ready, null, 15000, 'reload');
+      await sleep(700);
+      must(await p.evaluate(() => document.getElementById('sky-hint').hidden), 'note stays closed after reload');
+      // the link opens sped up and says so
+      await p.goto(base + '&rate=600', { waitUntil: 'domcontentloaded' });
+      await waitFor(p, () => window.__mc.live.ready, null, 15000, 'rate link');
+      await sleep(700);
+      const b = await p.evaluate(() => ({ rate: window.__mc.live.clock.rate, label: document.getElementById('lt-label').textContent, pressed: document.querySelector('#live-time [data-rate="600"]').getAttribute('aria-pressed') }));
+      must(b.rate === 600 && b.label === '600x' && b.pressed === 'true', JSON.stringify(b));
+      await p.goto(base + '&rate=7', { waitUntil: 'domcontentloaded' });
+      await waitFor(p, () => window.__mc.live.ready, null, 15000, 'bad rate');
+      must(await p.evaluate(() => window.__mc.live.clock.rate) === 1, 'an unknown rate falls back to real time');
+      await p.close();
+      return `note at real time; one click gives 600x (${((t2 - t1) / 1000).toFixed(0)} s of orbit per second); closes for the session; ?rate=600 opens at 600x, labelled`;
+    });
   } finally {
     await browser.close();
     server.kill();

@@ -5,7 +5,10 @@ bar always says which one is on:
 
 - **Live sky**: real satellites from public orbital elements (CelesTrak) and real space
   weather (NOAA SWPC), positions computed in the browser with SGP4. Read-only: Vantage is
-  not connected to any satellite shown.
+  not connected to any satellite shown. It opens in real time, where a satellite moves
+  under a pixel a second at globe scale, so a note on the globe offers 60x and 600x.
+  `?mode=live&rate=600` (or `rate=60`) opens it already sped up, for a demo or a
+  recording; the header then reads 600x, never LIVE.
 - **Guided scenario** and **Sandbox**: a simulated 24-satellite computing constellation,
   run by one deterministic engine in the visitor's browser, in which Vantage predicts
   hardware faults, protects AI computation from radiation, and moves workloads between
