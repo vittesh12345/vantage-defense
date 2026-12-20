@@ -35,13 +35,13 @@ export function eciToScene(p, out) {
   return out.set(p[0] * KM, p[2] * KM, -p[1] * KM);
 }
 
-function latLonToLocal(lat, lon, r, out) {
+export function latLonToLocal(lat, lon, r, out) {
   const la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
   // ECEF (x, y, z) -> scene-local (x, z, -y), same mapping as ECI
   return out.set(r * Math.cos(la) * Math.cos(lo), r * Math.sin(la), -r * Math.cos(la) * Math.sin(lo));
 }
 
-function buildEarth(tex) {
+export function buildEarth(tex) {
   const geo = new THREE.SphereGeometry(R, 128, 96);
   const mat = new THREE.ShaderMaterial({
     uniforms: { uMap: { value: tex }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uHasMap: { value: tex ? 1 : 0 } },
@@ -77,7 +77,7 @@ function buildEarth(tex) {
   return new THREE.Mesh(geo, mat);
 }
 
-function buildAtmosphere() {
+export function buildAtmosphere() {
   const geo = new THREE.SphereGeometry(R * 1.02, 96, 64);
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
@@ -101,7 +101,7 @@ function buildAtmosphere() {
   return new THREE.Mesh(geo, mat);
 }
 
-function buildRadiation() {
+export function buildRadiation() {
   const data = new Uint8Array(RAD_W * RAD_H);
   const tex = new THREE.DataTexture(data, RAD_W, RAD_H, THREE.RedFormat, THREE.UnsignedByteType);
   tex.magFilter = THREE.LinearFilter;

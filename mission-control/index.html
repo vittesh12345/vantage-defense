@@ -22,10 +22,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../styles/tokens.css">
 <link rel="stylesheet" href="mc.css">
+<link rel="stylesheet" href="live.css">
 </head>
-<body class="mc tone-dark">
+<body class="mc tone-dark" data-mode="guided">
 <noscript><div class="nojs"><h1>Mission Control needs JavaScript</h1><p>This page runs a full constellation simulation in your browser. Enable JavaScript to use it, or read how it works on the <a href="../reliability/">Reliability engine</a> page.</p></div></noscript>
 
+<a class="skip" href="#main">Skip to the main view</a>
 <header class="mc-top">
   <a class="mc-brand" href="../" aria-label="Vantage home">
     <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
@@ -34,13 +36,24 @@
       <polygon points="29.0,66.9 50.0,80.9 71.0,67.1 57.0,68.9 50.0,73.5 43.0,68.9"/>
       <circle cx="50" cy="49.8" r="6.3"/>
     </svg>
-    VANTAGE
+    <span class="brand-word">VANTAGE</span>
   </a>
-  <span class="mc-title">MISSION CONTROL</span>
-  <span class="mc-chip" id="mc-mode">GUIDED</span>
-  <span class="mc-chip" id="mc-honest" title="Everything on this page is computed by the simulation engine in your browser. No real spacecraft data.">SIMULATION</span>
-  <div class="mc-clock" aria-live="off"><b id="mc-tplus">T+00:00</b><span id="mc-utc">--</span></div>
-  <div class="mc-speed" role="group" aria-label="Simulation speed">
+  <nav class="modebar" aria-label="Mode">
+    <button type="button" data-mode="live" aria-pressed="false"><i class="pvdot pv-live" aria-hidden="true"></i>Live sky</button>
+    <button type="button" data-mode="guided" aria-pressed="false"><i class="pvdot pv-sim" aria-hidden="true"></i>Guided scenario</button>
+    <button type="button" data-mode="sandbox" aria-pressed="false"><i class="pvdot pv-sim" aria-hidden="true"></i>Sandbox</button>
+    <button type="button" data-mode="replay" aria-pressed="false" hidden><i class="pvdot pv-imported" aria-hidden="true"></i>Replay</button>
+  </nav>
+  <div class="mc-search" role="search">
+    <label class="sr" for="sky-search">Search real satellites by name or NORAD ID</label>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>
+    <input id="sky-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search satellites" role="combobox" aria-expanded="false" aria-controls="sky-results" aria-autocomplete="list">
+    <kbd aria-hidden="true">/</kbd>
+    <ul id="sky-results" class="sky-results" role="listbox" aria-label="Matching satellites" hidden></ul>
+  </div>
+  <span class="mc-chip sr" id="mc-mode">GUIDED</span>
+  <div class="mc-clock sim-only" aria-live="off"><b id="mc-tplus">T+00:00</b><span id="mc-utc">--</span></div>
+  <div class="mc-speed sim-only" role="group" aria-label="Simulation speed">
     <button type="button" id="mc-play" aria-label="Pause simulation"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12"/><rect x="9.5" y="2" width="3.5" height="12"/></svg></button>
     <button type="button" data-speed="1">1x</button>
     <button type="button" data-speed="10">10x</button>
@@ -48,11 +61,26 @@
     <button type="button" data-speed="60">60x</button>
     <button type="button" data-speed="120">120x</button>
   </div>
-  <a class="mc-link" href="../reliability/">Reliability engine</a>
+  <div class="time-live live-only" id="live-time" role="group" aria-label="Time">
+    <div class="tl-read"><span class="tl-state"><i aria-hidden="true"></i><b id="lt-label">LIVE</b> <span id="lt-clock" class="num">--</span></span><span id="lt-off">real time</span></div>
+    <div class="mc-speed">
+      <button type="button" data-t="back" aria-label="Back one hour">-1h</button>
+      <button type="button" data-t="pause" aria-label="Pause"></button>
+      <button type="button" data-rate="1">1x</button>
+      <button type="button" data-rate="60">60x</button>
+      <button type="button" data-rate="600">600x</button>
+      <button type="button" data-t="fwd" aria-label="Forward one hour">+1h</button>
+    </div>
+    <button type="button" class="btn btn-now" data-t="now">Now</button>
+  </div>
+  <button type="button" class="icon-btn" id="btn-legend" aria-haspopup="dialog" aria-controls="legend-dlg" title="What the badges mean">?</button>
 </header>
+<div class="mode-strip" id="mode-strip" role="status"></div>
 
 <main class="mc-grid" id="main">
-  <aside class="mc-left" aria-label="Fleet and controls">
+  <aside class="mc-left" aria-label="Controls">
+    <div id="live-panel" class="live-only live-panel"></div>
+    <div class="sim-only">
     <section class="mc-box">
       <h2>Fleet <span id="fleet-sum" class="mono"></span></h2>
       <div class="fleet" id="fleet" role="listbox" aria-label="Satellites"></div>
@@ -87,12 +115,16 @@
     <div class="honesty">
       <b>What is real here.</b> Orbits, eclipse, the radiation field, heat flow, battery energy, crosslink budgets and particle upsets are <b>simulated physics</b> with stated parameters. Thermal and power prognosis are <b>mathematical models</b>. Recovery decisions come from a <b>rules-based policy</b> that simulates each option ahead; it is not a trained AI model. Incident learning is an <b>experimental algorithm</b> trained on <b>simulated incidents only</b>. Same seed, same run.
     </div>
+    </div>
   </aside>
 
-  <section class="mc-center" aria-label="Constellation view">
-    <div id="globe"></div>
-    <div class="loading" id="loading">Building the constellation</div>
-    <div class="mc-story" id="story" aria-live="polite">
+  <section class="mc-center" aria-label="Globe">
+    <div id="sky" class="live-only"></div>
+    <div id="sky-state" class="sky-state live-only" role="status" hidden></div>
+    <div class="sky-legend live-only" id="sky-legend" aria-hidden="true"></div>
+    <div id="globe" class="sim-only"></div>
+    <div class="loading sim-only" id="loading">Building the constellation</div>
+    <div class="mc-story sim-only" id="story" aria-live="polite">
       <div class="story-head"><span id="story-act">Act 1 of 6</span><span class="paused-tag">PAUSED FOR REVIEW</span><span class="clock" id="story-clock"></span></div>
       <h2 class="story-title" id="story-title">Simulate a satellite failure</h2>
       <p class="story-text" id="story-text"></p>
@@ -102,14 +134,14 @@
       <div class="story-steps" id="story-steps"></div>
       <div class="story-actions" id="story-actions"></div>
     </div>
-    <div class="mc-worlds" role="group" aria-label="Which world to show">
+    <div class="mc-worlds sim-only" role="group" aria-label="Which world to show">
       <p class="mc-worlds-h">Operator</p>
       <button type="button" data-world="v" aria-pressed="true">With Vantage</button>
       <button type="button" data-world="b" aria-pressed="false">Without: ride out</button>
       <button type="button" data-world="p" aria-pressed="false">Without: payload off</button>
     </div>
-    <div class="mc-banner" id="banner" hidden></div>
-    <div class="mc-legend" aria-hidden="true">
+    <div class="mc-banner sim-only" id="banner" hidden></div>
+    <div class="mc-legend sim-only" aria-hidden="true">
       <span><i style="background:var(--status-nominal)"></i>Nominal</span>
       <span><i style="background:var(--status-watch)"></i>Watch</span>
       <span><i style="background:var(--status-threat)"></i>Fault</span>
@@ -117,7 +149,7 @@
       <span><i style="background:var(--mc-flux)"></i>Particle flux</span>
       <span><i style="background:var(--fg)"></i>Workload transfer</span>
     </div>
-    <div class="mc-layers" role="group" aria-label="Layers">
+    <div class="mc-layers sim-only" role="group" aria-label="Layers">
       <button type="button" id="ly-rad" aria-pressed="true">Radiation</button>
       <button type="button" id="ly-links" aria-pressed="true">Crosslinks</button>
       <button type="button" id="ly-follow" aria-pressed="false">Follow</button>
@@ -125,16 +157,17 @@
   </section>
 
   <aside class="mc-right" aria-label="Details">
-    <nav class="mc-tabs" role="tablist">
+    <div id="live-drawer" class="live-only live-drawer" aria-live="polite"></div>
+    <nav class="mc-tabs sim-only" role="tablist">
       <button type="button" role="tab" id="tab-sat" data-tab="sat" aria-selected="true" aria-controls="pane-sat">Satellite</button>
       <button type="button" role="tab" id="tab-vantage" data-tab="vantage" aria-selected="false" aria-controls="pane-vantage">Vantage<span class="dot"></span></button>
       <button type="button" role="tab" id="tab-results" data-tab="results" aria-selected="false" aria-controls="pane-results">Results</button>
       <button type="button" role="tab" id="tab-log" data-tab="log" aria-selected="false" aria-controls="pane-log">Log</button>
     </nav>
-    <div class="mc-pane" id="pane-sat" role="tabpanel" aria-labelledby="tab-sat"></div>
-    <div class="mc-pane" id="pane-vantage" role="tabpanel" aria-labelledby="tab-vantage" hidden></div>
-    <div class="mc-pane" id="pane-results" role="tabpanel" aria-labelledby="tab-results" hidden></div>
-    <div class="mc-pane" id="pane-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+    <div class="mc-pane sim-only" id="pane-sat" role="tabpanel" aria-labelledby="tab-sat"></div>
+    <div class="mc-pane sim-only" id="pane-vantage" role="tabpanel" aria-labelledby="tab-vantage" hidden></div>
+    <div class="mc-pane sim-only" id="pane-results" role="tabpanel" aria-labelledby="tab-results" hidden></div>
+    <div class="mc-pane sim-only" id="pane-log" role="tabpanel" aria-labelledby="tab-log" hidden>
       <div class="log-filter" id="log-filter">
         <button type="button" data-f="all" aria-pressed="true">All</button>
         <button type="button" data-f="vantage" aria-pressed="false">Vantage</button>
@@ -152,6 +185,12 @@
 <script type="importmap">
 { "imports": { "three": "../visualization/vendor/three.module.min.js" } }
 </script>
+<dialog id="legend-dlg" class="dlg" aria-labelledby="legend-h">
+  <h2 id="legend-h">Where each number comes from</h2>
+  <div id="legend-body"></div>
+  <p class="mc-note">Vantage is not connected to, does not operate, and has no access to any real satellite or operator. Real satellites appear only in Live sky, from public data.</p>
+  <form method="dialog"><button class="btn btn-primary" type="submit">Close</button></form>
+</dialog>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

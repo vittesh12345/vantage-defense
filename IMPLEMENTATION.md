@@ -160,12 +160,60 @@ What these numbers do and do not mean: they show the site computes SGP4 correctl
 not make SGP4 itself more accurate than its elements; the real position can differ by the
 estimate shown beside each object (section 0).
 
+### Phase 2 record: Live sky
+
+- [x] Mission Control opens in four modes from one bar: Live sky, Guided scenario, Sandbox
+  and Replay (Replay stays hidden until phase 4). A strip under the header always says which
+  mode is on and what in it is real. `/mission-control/` with no parameter still starts the
+  guided scenario; `?mode=live` opens Live sky.
+- [x] `sky/worker.js`: SGP4 for every object runs in a Web Worker on reused, transferred
+  buffers. The main thread extrapolates between worker frames, so motion stays smooth.
+- [x] `mission-control/js/live/sky-globe.js`: all objects in one instanced draw call, colour
+  by group, dimmer in the Earth's shadow (conical shadow from the real Sun), selection ring,
+  orbit, past (dashed) and future ground track, coverage footprint at a 10 degree mask, the
+  six ground sites, the radiation model layer, and a pixel ratio that drops on slow machines.
+- [x] `sky/passes.js`: next passes over each ground site (30 s steps, bisection for rise and
+  set, golden-section search for the peak, 10 degree mask).
+- [x] `sky/spaceweather.js`: GOES protons set the storm term of the existing radiation model
+  (`0.25 x log10(pfu)`, zero at 1 pfu and below, capped at 1.5) and Kp moves its edge toward
+  the equator (`max(0, Kp - 3)` degrees, through a new optional `cutoffShiftDeg` in
+  `sim/environment.js`; old callers see no change). The panel labels it "a model fed by live
+  inputs, not a measurement", and a what-if slider (S1 to S5) is labelled "not live".
+- [x] Element age beside every object, an error estimate, a stale notice per object (epoch
+  older than 3 days) and per snapshot (fetched more than 12 hours ago), and a notice when a
+  part failed and the last good copy is shown.
+- [x] Search by name, NORAD ID or international designator, with `/` or Ctrl+K, arrows and
+  Enter. Time controls: back an hour, pause, 1x, 60x, 600x, forward an hour, Now.
+- [x] Provenance badges (Live data, Model, Simulated, Imported) on every value in the Live
+  sky panel and drawer, a legend, and glossary popovers for Kp, pfu, L-shell, SAA, magnetic
+  latitude, SGP4, epoch, NORAD, footprint, eclipse and Bz. Onboard computing of real
+  satellites is shown as "Simulated (not public)".
+- [x] `tests/sky.test.mjs` (passes against a 1 s brute force in python-sgp4, Sun position,
+  shadow, the space weather mapping, search, snapshot status) and
+  `tests/acceptance-live.cjs` (Live sky in Chromium on the fixed snapshot in
+  `tests/fixtures/live/snapshot/`, with `?at=` pinning the clock).
+
+Measured:
+
+| Check | Result | Tolerance in the test |
+|---|---|---|
+| ISS shown on screen against python-sgp4, 6 h after epoch | same to 4 decimal places | 0.001 degrees |
+| Passes of the ISS over Wallops, 24 h | rise within 1 s, peak within 0.04 degrees (reference rounded to 0.1), length within 1 s | 2 s, 0.1 degrees, 3 s |
+| Worker, 16,182 objects | about 9 ms per full propagation | under 60 ms |
+| First positions on screen (core part, 1,018 objects) | about 1 s after navigation, headless with software GL | not gated yet |
+| Space weather to model | S4 what-if raises the peak of the radiation layer from 36 to 161 (flux index) | more than doubles |
+
+Not done yet, by plan: frame rate on real GPUs with 5,000+ objects is measured in phase 5
+(headless Chromium has software GL only, about 20 frames a second there); the Lighthouse
+score is phase 5; the sim panels' small text and the homepage hero are phase 3.
+
 ## How to check it yourself
 
 ```bash
 python3 -m http.server 8000             # then open http://localhost:8000
 node --test tests/*.test.mjs             # engine tests, about 8 s, Node 20+
 node tests/acceptance.cjs                # whole site in headless Chromium (needs Playwright)
+node tests/acceptance-live.cjs           # Live sky on the fixed snapshot, same requirements
 node tools/build-corpus.mjs              # regenerate the simulated incident corpus
 node tools/fetch-live.mjs --force        # refresh data/live (needs celestrak.org and services.swpc.noaa.gov)
 ```
