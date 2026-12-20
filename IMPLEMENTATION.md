@@ -8,6 +8,120 @@ Last full verification: 2026-12-19. `node --test tests/*.test.mjs`: 25 of 25 pas
 `node tests/acceptance.cjs`: 18 of 18 checks pass (the 15 acceptance points plus three
 supporting checks).
 
+## 0. Real data and redesign: audit and phased plan (2026-12-20)
+
+The second directive: real satellites at their real positions, real space weather, the
+visitor's own telemetry, and a redesign for clarity. Everything in sections 1 to 10 keeps
+working; this section is the plan and the record for the new work.
+
+### Audit: what exists
+
+| Area | State before this work | Consequence |
+|---|---|---|
+| `sim/` | Deterministic, seeded, tested engine. Circular orbits with J2, a low-precision Sun, a parametric radiation field driven by a scripted `sw` state (`spe`, `saaScale`). | Reused as is. The radiation model can be fed live inputs through the same `sw` state without touching the physics. |
+| `mission-control/` | Guided scenario and sandbox, one globe (three.js, 24 points), a left column of forms and a right column of tabs. Text down to 11px. No mode for real data. | Rebuilt around a mode bar and one focused side panel; IDs the acceptance test relies on are kept. |
+| `visualization/` | Orbit map on a seeded synthetic catalog, labelled "Synthetic catalog". | Left as the synthetic map; Live sky is the real one. |
+| Data | `data/` holds only simulated corpus files. No network fetches of real data anywhere. | New `data/live/` snapshot, written only by the pipeline. |
+| Tests | 32 engine tests, 18 acceptance checks. | Kept; new tests added beside them. |
+| Fonts, tokens | Geist, Geist Mono, dark tone in `styles/tokens.css`. | Kept. A small Mission Control token layer is added on top, never replacing the brand tokens. |
+
+### Architecture
+
+```
+GitHub Actions (cron)                    the browser (static site, no keys)
+  tools/fetch-live.mjs                     mission-control/  modes: Live sky, Guided,
+    CelesTrak GP (OMM JSON)  --+                                    Sandbox, Replay
+    NOAA SWPC JSON feeds      --+--> validate (sky/schema.js)        |
+                                 |    -> data/live/*.json (commit)   +-- sky/worker.js  SGP4 for N objects,
+                                 +--> on failure: keep last good      |                  posts Float32Arrays
+                                                                      +-- sky/*.js       passes, footprints, Sun,
+                                                                      |                  eclipse, space weather,
+                                                                      |                  element age and accuracy
+                                                                      +-- sim/           radiation model fed live
+                                                                      +-- replay/        importer and replay
+```
+
+- `sky/`: real-data modules, plain ES modules that run in the browser and in Node, like
+  `sim/`. `sky/vendor/satellite.js/` is satellite.js 7.2.0 (MIT), vendored unchanged from
+  the npm tarball, without its WebAssembly build. Nothing in `sky/` uses `Math.random()`.
+- `data/live/`: `manifest.json` (schema version, source, fetch time, element epoch range,
+  status of each part) plus one file per part. The site reads only these files, from its
+  own origin: no CORS, no rate limits, no keys in the browser.
+- Propagation runs in a Web Worker. The main thread draws positions with one instanced
+  draw call and extrapolates between worker frames with a second-order step, so the frame
+  rate does not depend on the catalog size. Quality (pixel ratio, track density, label
+  count) adapts to the measured frame time.
+- Provenance is a property of every displayed value: `live` (fetched data, shown with its
+  source and time), `model` (computed from live inputs: SGP4 positions, passes, eclipse,
+  the radiation model), `simulated` (the engine), `imported` (the visitor's own file).
+  One component renders the badge; a legend explains all four.
+
+### Data sources and terms
+
+| Source | What | Terms, as recorded for this site |
+|---|---|---|
+| CelesTrak GP data, `celestrak.org/NORAD/elements/gp.php`, `FORMAT=json` (OMM) | Mean orbital elements for the active catalog and the groups below. | Free public data, redistributed by CelesTrak from the US Space Force catalog. CelesTrak asks automated clients to fetch each set at most once per update (about every two hours) and to avoid repeated identical requests; it blocks clients that ignore this. The pipeline runs every four hours, makes four requests per run (active, stations, weather, resource), and derives Starlink, OneWeb and Iridium from the active set by name. Credited on every page that shows positions. |
+| NOAA SWPC JSON, `services.swpc.noaa.gov` | GOES integral proton flux, planetary Kp, solar wind plasma and field, active alerts. | US Government work, public domain; NOAA asks for credit to NOAA SWPC. Five requests per run. |
+| Space-Track | Not used. | Its user agreement restricts redistribution of its data to third parties, which a public static site would do. CelesTrak's redistribution is the route this site takes. If it is ever added, credentials live only in Actions secrets. |
+| satellite.js 7.2.0 | SGP4/SDP4 in JavaScript (vendored). | MIT. Licence file kept beside the code. |
+| Vallado reference vectors (`SGP4-VER.TLE`, `tcppver.out`) | Test fixtures for SGP4. | Companion files of Vallado et al., "Revisiting Spacetrack Report #3" (AIAA 2006-6753), as shipped in python-sgp4 2.24 (MIT). |
+
+### What is real, what is a model, what is simulated
+
+- Real (Live data): element sets and their epochs; GOES proton flux, Kp, solar wind and
+  alerts with their time tags.
+- Model (computed from live inputs): SGP4 positions, ground tracks, footprints, passes,
+  the Sun position and eclipse, geomagnetic latitude, L-shell, and the radiation flux
+  index at each satellite. The radiation index is the parametric model of
+  `sim/environment.js` fed with live proton flux and Kp. It is not a measurement and is
+  labelled so.
+- Simulated: every satellite's onboard computing telemetry (processor temperature,
+  workloads, errors) unless the visitor imports their own. Real operators do not publish
+  it, and Vantage is not connected to any real satellite or operator. The site says so.
+
+### Position accuracy, stated
+
+- The SGP4 implementation is checked against Vallado's published vectors (tolerance below,
+  measured in the tests).
+- The browser pipeline (OMM to satrec, worker, TEME to Earth-fixed, latitude and longitude)
+  is checked against an independent SGP4 implementation, python-sgp4 2.24, recorded as a
+  fixture for objects in the snapshot.
+- SGP4 itself is not exact: mean elements fitted to tracking carry roughly 1 km of error at
+  epoch for low Earth orbit, growing by roughly 1 to 3 km per day of element age, more for
+  low perigees and after manoeuvres. The site shows each object's element age and an
+  estimated error, `1 km + 2 km per day`, labelled as an order-of-magnitude estimate. Elements
+  older than 3 days are flagged stale; a snapshot older than 12 hours raises a banner.
+
+### Risks
+
+| Risk | Mitigation |
+|---|---|
+| Repository growth: a committed catalog of about 12,000 objects changes on every fetch. | Compact columnar format at the precision of the source; Starlink and the rest of active LEO refreshed every 12 hours, the small groups and space weather every 4; a commit only when something changed. Estimated growth is a few hundred MB a year. The documented alternative is to deploy Pages from Actions with the snapshot as a build artifact and no commits; that needs a settings change by the owner. |
+| CelesTrak or NOAA down, slow, or changing a format. | Each part is validated before it replaces the last good copy; a failed part keeps the previous file and the manifest records the failure. Parsers accept both NOAA layouts (header row arrays and object arrays). |
+| Thousands of objects on slow machines. | Worker propagation, instanced points, adaptive pixel ratio and track density, a reduced-motion setting. |
+| Cross-engine floating point (section 10). | SGP4 tolerances are in metres, far above last-bit differences. Seeded simulation runs keep their per-engine guarantee. |
+| Overstating what is real. | Provenance badges on every value, a legend, and tests that every numeric readout in each mode carries one. |
+| Breaking the existing journey. | The acceptance test's IDs and flows are kept; `/mission-control/` with no parameters still starts the guided scenario. |
+
+### Phases (one draft pull request each)
+
+1. **Data pipeline and SGP4.** `sky/` modules, vendored satellite.js, `tools/fetch-live.mjs`,
+   `.github/workflows/live-data.yml`, `data/live/` snapshot and schema, tests: Vallado
+   vectors, schema of every snapshot file, the pipeline against a recorded fixture, the
+   browser pipeline against python-sgp4.
+2. **Live sky.** A Live sky mode: groups, search, instanced rendering in a worker, ground
+   tracks, footprints, eclipse from the real Sun, next passes over the ground stations,
+   element age and accuracy, stale warnings, live space weather driving the radiation model.
+3. **Design system and UX.** Mode bar, one side panel and a details drawer, provenance badges
+   and legend, glossary tooltips, first-visit tour, time controls, keyboard search,
+   empty, loading and error states, 13px minimum, WCAG 2.1 AA, reduced motion, layouts for
+   desktop, tablet and phone, homepage hero on Live sky.
+4. **Importer and replay.** CSV and JSON telemetry, documented schema and template, column
+   mapping, unit conversion, row-level validation, preview, browser-only storage, replay
+   through the existing detectors and decision engine on a scrubbable timeline.
+5. **Docs and polish.** `sim/README.md`, site copy, credits, Lighthouse, acceptance tests
+   per mode on a fixed snapshot.
+
 ## How to check it yourself
 
 ```bash
