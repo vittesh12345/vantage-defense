@@ -73,7 +73,9 @@ export function radiationAt(lat, lon, altKm, mlat, sw, t) {
     const prof = speProfile(sw, t);
     if (prof > 0) {
       const sev = sw.spe.severity;
-      const cut = speCutoff(sev);
+      // a geomagnetic storm pushes the cutoff equatorward; scenarios leave this
+      // unset, live space weather sets it from Kp (sky/spaceweather.js)
+      const cut = speCutoff(sev) - (sw.spe.cutoffShiftDeg ?? 0);
       spe = (sw.spe.peakIndex ?? SPE_DEFAULTS.peakIndex) * sev * prof * smoothstep(cut - 6, cut + 3, am);
     }
   }

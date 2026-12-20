@@ -18,6 +18,9 @@ import {
 } from './panels.js';
 import { Director, ACTS } from './director.js';
 import { tplus, utc, clock, esc, pct } from './format.js';
+import { createLive } from './live/live.js';
+import { pv, legendHtml } from './provenance.js';
+import { installGlossary } from './glossary.js';
 
 const DT = 5;
 const MAX_STEPS_PER_FRAME = 48;
@@ -195,11 +198,92 @@ function banner(text, ms = 6000) {
 function setMode(mode) {
   app.mode = mode;
   const chip = $('mc-mode');
-  chip.textContent = mode === 'guided' ? 'GUIDED' : 'SANDBOX';
+  if (chip) chip.textContent = mode === 'guided' ? 'GUIDED' : 'SANDBOX';
+  syncModeUi(mode);
   for (const b of document.querySelectorAll('.mc-speed button[data-speed]')) {
     b.disabled = mode === 'guided';
     b.title = mode === 'guided' ? 'The guided scenario sets its own pace' : '';
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Modes: Live sky (real data, read-only), Guided scenario and Sandbox  */
+/* (simulated), Replay (imported telemetry). One is always on screen.  */
+/* ------------------------------------------------------------------ */
+const MODE_STRIP = {
+  live: () => `${pv('live')}<span><b>Live sky.</b> Real satellites from public orbital elements and real space weather. Read-only monitoring: Vantage is not connected to any satellite shown.</span>`,
+  guided: () => `${pv('sim')}<span><b>Guided scenario.</b> A 60-second story on a simulated 24-satellite constellation. Every number comes from the simulation engine running in your browser.</span>`,
+  sandbox: () => `${pv('sim')}<span><b>Sandbox.</b> A simulated constellation you can break: inject failures and watch Vantage respond. Same seed, same run.</span>`,
+  replay: () => `${pv('imported')}<span><b>Replay.</b> Your imported telemetry, played through Vantage's detectors and decision engine. It stays in this browser.</span>`,
+};
+
+function syncModeUi(mode) {
+  document.body.dataset.mode = mode;
+  for (const b of document.querySelectorAll('.modebar [data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+  $('mode-strip').innerHTML = MODE_STRIP[mode] ? MODE_STRIP[mode]() : '';
+  const names = { live: 'Live sky', guided: 'Guided scenario', sandbox: 'Sandbox', replay: 'Replay' };
+  document.title = `${names[mode]} · Mission Control · Vantage`;
+}
+
+let simReady = null;
+async function ensureSim() {
+  if (!simReady) {
+    simReady = (async () => {
+      try {
+        app.globe = createGlobe($('globe'), { onPick: (i) => select(i) });
+      } catch (err) {
+        /* No WebGL (switched off, or a locked-down machine). The simulation
+           does not depend on the globe: say so, and run everything else. */
+        console.warn('Globe unavailable:', err && err.message);
+        app.globe = globeFallback($('globe'));
+      }
+      for (const el of document.querySelectorAll('.mc-left .sim-only, .mc-right .sim-only')) el.inert = true;
+      await loadHistory();
+      if (params.get('history') && ['corpus', 'off', 'corpus+local'].includes(params.get('history'))) app.history = params.get('history');
+      syncScenarioForm();
+      $('loading').hidden = true;
+      for (const el of document.querySelectorAll('.mc-left .sim-only, .mc-right .sim-only')) el.inert = false;
+    })();
+  }
+  return simReady;
+}
+
+async function switchMode(mode) {
+  if (mode === app.mode && (mode === 'live' || app.cmp)) return;
+  const from = app.mode;
+  if (mode === 'live') {
+    app.mode = 'live';
+    syncModeUi('live');
+    app.liveView.show(true);
+    updateModeUrl('live');
+    return;
+  }
+  app.liveView.show(false);
+  if (mode === 'replay') {
+    app.mode = 'replay';
+    syncModeUi('replay');
+    updateModeUrl('replay');
+    if (app.replay) app.replay.show(true);
+    return;
+  }
+  if (app.replay) app.replay.show(false);
+  await ensureSim();
+  if (mode === 'guided') {
+    if (!(app.director.active && app.cmp)) startGuided();
+    else { setMode('guided'); app.mode = 'guided'; }
+  } else if (mode === 'sandbox') {
+    if (app.director.active) endGuided('Sandbox: click any satellite, introduce a failure, change priorities or seed. Vantage responds from the live state.');
+    else if (!app.cmp || from === 'guided') loadScenario();
+    else setMode('sandbox');
+  }
+  updateModeUrl(mode);
+}
+
+function updateModeUrl(mode) {
+  const u = new URL(location.href);
+  if (mode === 'guided') u.searchParams.delete('mode'); else u.searchParams.set('mode', mode);
+  if (mode !== 'live') u.searchParams.delete('norad');
+  history.replaceState(null, '', u);
 }
 
 function endGuided(msg) {
@@ -431,6 +515,12 @@ let lastUi = 0;
 function frame(now) {
   const dtWall = Math.min(0.1, (now - lastFrame) / 1000);
   lastFrame = now;
+  if (app.mode === 'live' || app.mode === 'replay') {
+    if (app.mode === 'live') app.liveView.frame(now);
+    else if (app.replay) app.replay.frame(now);
+    requestAnimationFrame(frame);
+    return;
+  }
   if (app.cmp && !app.paused) {
     if (app.director.active) app.director.tick(dtWall);
     if (!app.hold) {
@@ -483,8 +573,21 @@ function wire() {
     b.addEventListener('click', () => { setSpeed(+b.dataset.speed); if (app.paused) setPaused(false); });
   }
   document.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); setPaused(!app.paused); }
+    const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
+    if ((e.key === '/' && !typing) || (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey))) {
+      e.preventDefault();
+      $('sky-search').focus();
+      return;
+    }
+    if (e.code === 'Space' && !typing && !/BUTTON|A/.test(document.activeElement.tagName)) {
+      e.preventDefault();
+      if (app.mode === 'live') app.liveView.setClock({ paused: !app.live.clock.paused });
+      else setPaused(!app.paused);
+    }
+    if (e.key === 'Escape' && app.mode === 'live' && !typing && app.live.sel >= 0 && !document.querySelector('dialog[open]')) app.liveView.select(-1);
   });
+  for (const b of document.querySelectorAll('.modebar [data-mode]')) b.addEventListener('click', () => switchMode(b.dataset.mode));
+  $('btn-legend').addEventListener('click', () => { $('legend-body').innerHTML = legendHtml(); $('legend-dlg').showModal(); });
   for (const b of document.querySelectorAll('.mc-tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
   for (const b of document.querySelectorAll('.mc-worlds button')) {
     b.addEventListener('click', () => { app.world = b.dataset.world; syncWorldButtons(); app.ui.sig = ''; updateAll(true); });
@@ -572,33 +675,31 @@ async function boot() {
   fillForms();
   app.story = makeStory();
   app.director = new Director(app);
-  Object.assign(app, { select, showTab, setSpeed, setHold, startProjection });
-  try {
-    app.globe = createGlobe($('globe'), { onPick: (i) => select(i) });
-  } catch (err) {
-    /* No WebGL (switched off, or a locked-down machine). The simulation does
-       not depend on the globe: say so, and run everything else. */
-    console.warn('Globe unavailable:', err && err.message);
-    app.globe = globeFallback($('globe'));
-  }
-  // the controls drive the simulator, so they stay inert until it exists
-  for (const el of document.querySelectorAll('.mc-left, .mc-right')) el.inert = true;
-  await loadHistory();
-  if (params.get('history') && ['corpus', 'off', 'corpus+local'].includes(params.get('history'))) app.history = params.get('history');
+  Object.assign(app, { select, showTab, setSpeed, setHold, startProjection, switchMode });
+  app.liveView = createLive(app, {
+    globe: $('sky'), state: $('sky-state'), panel: $('live-panel'), drawer: $('live-drawer'), legend: $('sky-legend'),
+    search: $('sky-search'), results: $('sky-results'),
+    timeWrap: $('live-time'), timeLabel: $('lt-label'), timeClock: $('lt-clock'), timeOff: $('lt-off'),
+  });
+  installGlossary(document);
+  wire();
+  requestAnimationFrame(frame);
   const preset = params.get('preset');
   const seed = +params.get('seed');
-  syncScenarioForm();
-  $('loading').hidden = true;
-  if (preset && preset !== 'guided' || params.has('sandbox')) {
+  const mode = params.get('mode');
+  if (mode === 'live') {
+    app.mode = null;
+    await switchMode('live');
+    return;
+  }
+  await ensureSim();
+  if (mode === 'sandbox' || (preset && preset !== 'guided') || params.has('sandbox')) {
     if (preset && PRESETS.some((p) => p.key === preset)) $('sc-preset').value = preset;
     if (seed > 0) $('sc-seed').value = String(Math.floor(seed));
     loadScenario();
   } else {
     startGuided();
   }
-  wire();
-  for (const el of document.querySelectorAll('.mc-left, .mc-right')) el.inert = false;
-  requestAnimationFrame(frame);
 }
 
 boot();
