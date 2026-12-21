@@ -1,0 +1,63 @@
+{
+  "note": "Narration for the product demo, one entry per sentence. Speak `say` when present (a respelling for the voice), otherwise `text`; subtitles always use `text`. Every claim is checked against the guided run (facts.mjs) and the live site; see report.md.",
+  "voice": { "engine": "kokoro-onnx 0.6.1, model v1.0", "blend": { "am_michael": 0.65, "am_puck": 0.35 }, "speed": 1.1, "lang": "en-us", "sentenceGap": 0.30 },
+  "full": [
+    { "id": "s1-intro", "lines": [
+      { "text": "This is Vantage." },
+      { "text": "We're building software that helps satellites maintain themselves, and manages the computing infrastructure that powers them." }
+    ] },
+    { "id": "s2-live", "lines": [
+      { "text": "Here, we're tracking thousands of real satellites using public orbital data." },
+      { "text": "We combine that with real space weather to model the radiation environment each satellite encounters as it moves through orbit." }
+    ] },
+    { "id": "s3-failure", "lines": [
+      { "text": "Now, let's simulate a failure." },
+      { "text": "Satellite One is running an AI model that detects wildfires when it flies into a solar radiation storm.", "say": "Satellite One is running an AI model that detects wildfires, when it flies into a solar radiation storm." },
+      { "text": "A single computational error could cause it to miss a fire entirely." }
+    ] },
+    { "id": "s4-radiation", "lines": [
+      { "text": "Vantage detects the increased risk and automatically verifies the AI's calculations." },
+      { "text": "But that extra processing consumes more power and generates heat." },
+      { "text": "And this satellite's cooling system is already degrading." }
+    ] },
+    { "id": "s5-decision", "lines": [
+      { "text": "Before the processor overheats, Vantage simulates seven different recovery strategies, thirty minutes into the future." },
+      { "text": "It rules out the options that would break hardware limits, and picks the one that best protects the mission-critical computing." }
+    ] },
+    { "id": "s6-migration", "lines": [
+      { "text": "In this case, Vantage transfers the wildfire detection workload across two laser links to a healthier satellite, keeping the application running while the original processor cools down." }
+    ] },
+    { "id": "s7-results", "lines": [
+      { "text": "Compared with conventional operations, over one simulated orbit, Vantage cut fleet processor downtime from 52 minutes to 12, prevented a thermal shutdown, and reduced lost mission inputs from 138 to just one, for about 630 extra watt-hours.", "say": "Compared with conventional operations, over one simulated orbit, Vantage cut fleet processor downtime from fifty-two minutes to twelve, prevented a thermal shutdown, and reduced lost mission inputs from one hundred and thirty-eight to just one, for about six hundred and thirty extra watt-hours." }
+    ] },
+    { "id": "s8-moat", "lines": [
+      { "text": "Every simulated failure creates a record of what went wrong, which hardware was affected, and which recovery worked." },
+      { "text": "Today, those records are simulated." },
+      { "text": "As we validate these models on physical hardware, they become a dataset that would take years of specialized testing to reproduce." }
+    ] },
+    { "id": "s9-close", "lines": [
+      { "text": "Our goal is to make reliable, autonomous computing possible anywhere in orbit." }
+    ] }
+  ],
+  "short": [
+    { "id": "t1-intro", "lines": [
+      { "text": "This is Vantage." },
+      { "text": "We're building software that helps satellites maintain themselves, and manages the computing infrastructure that powers them." }
+    ] },
+    { "id": "t3-failure", "lines": [
+      { "text": "In this simulation, Satellite One is running a wildfire detection AI as it flies into a solar radiation storm, while its cooling system is already degrading." }
+    ] },
+    { "id": "t5-decision", "lines": [
+      { "text": "Before the processor overheats, Vantage simulates seven recovery strategies thirty minutes ahead, rules out the ones that would break hardware limits, and picks the best." }
+    ] },
+    { "id": "t6-migration", "lines": [
+      { "text": "It moves the wildfire workload across two laser links to a healthier satellite." }
+    ] },
+    { "id": "t7-results", "lines": [
+      { "text": "Compared with conventional operations over one simulated orbit, processor downtime fell from 52 minutes to 12, a thermal shutdown was avoided, and lost mission inputs dropped from 138 to one, for about 630 extra watt-hours.", "say": "Compared with conventional operations over one simulated orbit, processor downtime fell from fifty-two minutes to twelve, a thermal shutdown was avoided, and lost mission inputs dropped from one hundred and thirty-eight to one, for about six hundred and thirty extra watt-hours." }
+    ] },
+    { "id": "t9-close", "lines": [
+      { "text": "Our goal is to make reliable, autonomous computing possible anywhere in orbit." }
+    ] }
+  ]
+}
