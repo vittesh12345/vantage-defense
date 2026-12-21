@@ -1,0 +1,196 @@
+{
+ "checks": {
+  "completeness:main": {
+   "ok": false,
+   "planned": 6840,
+   "recorded": 1374,
+   "missing": 5466,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:calib": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:hw-agx": {
+   "ok": false,
+   "planned": 2340,
+   "recorded": 0,
+   "missing": 2340,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:hw-fpga": {
+   "ok": false,
+   "planned": 2340,
+   "recorded": 0,
+   "missing": 2340,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:xlink": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-sigma-x0.1": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-sigma-x10": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-gcr-10": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-gcr-1000": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-cutoff-0": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-cutoff-4": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-ap8min": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-latency-30min": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-agent-5W": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-hidden-gap": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-thermal-stress": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-no-latch-weights": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "completeness:sens-weights-x10": {
+   "ok": false,
+   "planned": 240,
+   "recorded": 0,
+   "missing": 240,
+   "duplicated": 0,
+   "unplanned": 0
+  },
+  "parse": {
+   "ok": true,
+   "unparseable_lines": 0
+  },
+  "crn": {
+   "ok": true,
+   "unit_sets": 234,
+   "violations": 0
+  },
+  "split": {
+   "ok": true,
+   "calibration_windows": [
+    "S20000713",
+    "S20001108",
+    "Q20000315",
+    "Q20001214"
+   ],
+   "tuning_windows": [
+    "Q20000315",
+    "Q20001214",
+    "S20000713",
+    "S20001108"
+   ],
+   "calibration_runs_outside_calib": 0
+  },
+  "sanity": {
+   "ok": true,
+   "runs": 1374,
+   "violating_runs": 0,
+   "examples": []
+  },
+  "determinism": {
+   "ok": true,
+   "rerun": 3,
+   "mismatched": []
+  },
+  "driver_gaps": {
+   "ok": true,
+   "max_missing_frac": 0.0069,
+   "worst": "Q20031010"
+  },
+  "manifest": {
+   "ok": true,
+   "files": 277,
+   "mismatched_or_absent": 0,
+   "missing_downloads": 0
+  }
+ },
+ "passed": false
+}
