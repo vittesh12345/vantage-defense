@@ -119,3 +119,11 @@
 .cmp td { vertical-align: middle; }
 .res td[colspan] { text-align: left; font-family: var(--font-sans); }
 #inc-list:only-child, .db-body:has(#inc-list .rel-foot) { min-height: 0; }
+.win-sel { display: none; gap: 4px; margin: var(--spacing-24) 0 var(--spacing-8); }
+.win-sel span { font-family: var(--font-mono); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--fg-faint); }
+.win-sel select { width: 100%; min-height: 44px; background: var(--bg); color: var(--fg); border: 1px solid var(--rule-strong); border-radius: var(--radius-sm); padding: 0 10px; font-family: var(--font-mono); font-size: 13px; }
+@media (max-width: 820px) {
+  .win-pick { display: none; }
+  .win-sel { display: grid; }
+  .chart .plot { height: 110px; }
+}

@@ -70,7 +70,7 @@ function lineChart(host, { xs, ys, T, log = false, yMin, yMax, ticks, color = '#
   for (const b of bands) g += `<rect x="${sx(b[0])}" y="${Tp}" width="${Math.max(1, sx(Math.min(T, b[1])) - sx(b[0]))}" height="${H - Tp - B}" fill="rgba(242,196,109,.10)"/>`;
   for (const t of ticks) g += `<line x1="${L}" x2="${W - R}" y1="${sy(t)}" y2="${sy(t)}" stroke="#2a2d33"/><text x="${L - 6}" y="${sy(t) + 4}" text-anchor="end">${fmt ? fmt(t) : t}</text>`;
   if (zero != null) g += `<line x1="${L}" x2="${W - R}" y1="${sy(zero)}" y2="${sy(zero)}" stroke="#3c414a"/>`;
-  for (let day = 0; day <= T; day += 86400) g += `<line x1="${sx(day)}" x2="${sx(day)}" y1="${Tp}" y2="${H - B}" stroke="#2a2d33"/><text x="${sx(day)}" y="${H - 4}" text-anchor="${day === 0 ? 'start' : 'middle'}">day ${day / 86400}</text>`;
+  for (let day = 0; day <= T; day += 86400) g += `<line x1="${sx(day)}" x2="${sx(day)}" y1="${Tp}" y2="${H - B}" stroke="#2a2d33"/><text x="${sx(day)}" y="${H - 4}" text-anchor="${day === 0 ? 'start' : 'middle'}">${day === 0 ? 'day 0' : day / 86400}</text>`;
   plot.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(host.querySelector('figcaption').textContent)}">${g}<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/><line class="xh" x1="0" x2="0" y1="${Tp}" y2="${H - B}" stroke="#f4f4f2" stroke-width="1" visibility="hidden"/><circle class="xp" r="4" fill="${color}" stroke="#16181c" stroke-width="2" visibility="hidden"/><rect class="hit" x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent"/></svg>`;
   return { sx, sy, L, R, W, T, xs, ys, log, yMin, yMax, svg: plot.querySelector('svg') };
 }
@@ -78,6 +78,7 @@ function lineChart(host, { xs, ys, T, log = false, yMin, yMax, ticks, color = '#
 async function showWindow(id) {
   const w = winById(id);
   [...$('win-pick').querySelectorAll('button')].forEach((b) => b.setAttribute('aria-selected', String(b.dataset.id === id)));
+  $('win-sel').value = id;
   const h = await header(id);
   const d = h.drivers, n = d.p10.length, T = (n - 1) * d.step;
   const xs = Array.from({ length: n }, (_, i) => i * d.step);
@@ -116,9 +117,9 @@ async function showWindow(id) {
   const leave = () => { hideTip(); charts.forEach((c) => { c.svg.querySelector('.xh').setAttribute('visibility', 'hidden'); c.svg.querySelector('.xp').setAttribute('visibility', 'hidden'); }); };
   charts.forEach((c) => { c.svg.addEventListener('pointermove', hover); c.svg.addEventListener('pointerleave', leave); });
 
-  $('drv-title').textContent = `MEASURED DRIVERS · ${w.id} · ${utc(Date.parse(w.start))} to ${utc(Date.parse(w.end))}`;
+  $('drv-title').textContent = `MEASURED DRIVERS · ${w.id}`;
   const gp = h.driver_gaps;
-  $('drv-foot').innerHTML = `Sources: GOES proton flux and SYM-H from NASA OMNI 5-minute data (via the NASA SPDF archive), Kp from GFZ via CelesTrak. Shaded: GOES proton event in progress (3 samples at or above 10 pfu). Missing samples: protons ${num(gp.p10.missing)} of ${num(gp.p10.samples)}, SYM-H ${num(gp.symh.missing)} of ${num(gp.symh.samples)}; gaps up to 60 min bridged, longer gaps hold the last observation and are counted. ${w.split === 'calibration' ? '<b>Calibration period:</b> used only to tune baseline E, never in the headline results.' : 'Evaluation period.'} ${h.satellites.length} satellites had published element sets for this period.`;
+  $('drv-foot').innerHTML = `${utc(Date.parse(w.start))} to ${utc(Date.parse(w.end))}. Sources: GOES proton flux and SYM-H from NASA OMNI 5-minute data (via the NASA SPDF archive), Kp from GFZ via CelesTrak. Shaded: GOES proton event in progress (3 samples at or above 10 pfu). Missing samples: protons ${num(gp.p10.missing)} of ${num(gp.p10.samples)}, SYM-H ${num(gp.symh.missing)} of ${num(gp.symh.samples)}; gaps up to 60 min bridged, longer gaps hold the last observation and are counted. ${w.split === 'calibration' ? '<b>Calibration period:</b> used only to tune baseline E, never in the headline results.' : 'Evaluation period.'} ${h.satellites.length} satellites had published element sets for this period.`;
   // table view, hourly
   let tb = '<table><thead><tr><th>UTC</th><th>&gt;10 MeV pfu</th><th>&gt;30 MeV pfu</th><th>&gt;60 MeV pfu</th><th>SYM-H nT</th></tr></thead><tbody>';
   for (let i = 0; i < n; i += 12) tb += `<tr><td>${utc(t0 + i * d.step * 1000)}</td><td>${sig(d.p10[i])}</td><td>${sig(d.p30[i])}</td><td>${sig(d.p60[i])}</td><td>${sig(d.symh[i])}</td></tr>`;
@@ -439,6 +440,8 @@ function namedTable() {
   const grp = (title, ws) => `<span class="grp">${title}</span>` + ws.map((w) => `<button type="button" role="tab" data-id="${w.id}" data-split="${w.split}" aria-selected="false">${winLabel(w)}<span>${w.id}${w.split === 'calibration' ? ' · calibration' : ''}${w.kind === 'storm' ? ` · ${sig(w.p10_max_pfu)} pfu · ${w.symh_min_nT} nT` : ''}</span></button>`).join('');
   pick.innerHTML = grp('Storms', WIN.windows.filter((w) => w.kind === 'storm')) + grp('Quiet periods', WIN.windows.filter((w) => w.kind === 'quiet'));
   pick.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) showWindow(b.dataset.id); });
+  $('win-sel').innerHTML = WIN.windows.map((w) => `<option value="${w.id}">${winLabel(w)}${w.split === 'calibration' ? ' (calibration)' : ''}</option>`).join('');
+  $('win-sel').addEventListener('change', () => showWindow($('win-sel').value));
   showWindow('S20031027');
   fillRunControls();
   if (RES.summary) {
