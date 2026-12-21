@@ -9,3 +9,16 @@ Desktop.ini
 # Audit tool output, not site content
 .impeccable/
 tests/out/
+
+# Historical benchmark: virtualenv and raw downloads (re-fetched by benchmark/download/fetch.py)
+benchmark/.venv/
+benchmark/data/raw/
+__pycache__/
+benchmark/results/.work/
+benchmark/data/processed/tles.parquet
+benchmark/data/processed/traj/
+benchmark/data/processed/replay/*.bin
+benchmark/data/processed/sw_5min.parquet
+benchmark/data/processed/kp_3h.parquet
+benchmark/data/processed/sw_hourly.parquet
+benchmark/results/tuning_e.jsonl

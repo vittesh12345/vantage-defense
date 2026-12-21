@@ -1,0 +1,128 @@
+{
+ "vallado_reference": {
+  "cases": 666,
+  "max_err_km": 1.1708084947102836e-07,
+  "median_err_km": 4.981099171259999e-09
+ },
+ "python_vs_satellitejs": {
+  "element_sets": 400,
+  "comparisons": 4400,
+  "max_diff_km": 0.00015197602368377262,
+  "median_diff_km": 6.474345868611201e-05,
+  "p99_diff_km": 0.00014767915960329817
+ },
+ "element_uncertainty": {
+  "pairs": 27329,
+  "by_regime_and_age": {
+   "GEO": {
+    "(0, 1]": {
+     "n": 491,
+     "median_km": 1.335,
+     "p90_km": 13.106
+    },
+    "(1, 2]": {
+     "n": 315,
+     "median_km": 1.69,
+     "p90_km": 10.753
+    },
+    "(2, 3]": {
+     "n": 92,
+     "median_km": 4.91,
+     "p90_km": 21.777
+    },
+    "(3, 5]": {
+     "n": 59,
+     "median_km": 5.831,
+     "p90_km": 23.885
+    },
+    "(5, 7]": {
+     "n": 27,
+     "median_km": 12.938,
+     "p90_km": 67.614
+    }
+   },
+   "HEO": {
+    "(0, 1]": {
+     "n": 128,
+     "median_km": 2.166,
+     "p90_km": 17.606
+    },
+    "(1, 2]": {
+     "n": 49,
+     "median_km": 4.941,
+     "p90_km": 51.601
+    },
+    "(2, 3]": {
+     "n": 27,
+     "median_km": 9.862,
+     "p90_km": 155.464
+    },
+    "(3, 5]": {
+     "n": 42,
+     "median_km": 15.913,
+     "p90_km": 54.899
+    },
+    "(5, 7]": {
+     "n": 16,
+     "median_km": 33.469,
+     "p90_km": 1510.82
+    }
+   },
+   "LEO": {
+    "(0, 1]": {
+     "n": 15821,
+     "median_km": 0.208,
+     "p90_km": 1.428
+    },
+    "(1, 2]": {
+     "n": 3197,
+     "median_km": 0.456,
+     "p90_km": 7.163
+    },
+    "(2, 3]": {
+     "n": 75,
+     "median_km": 2.799,
+     "p90_km": 70.083
+    },
+    "(3, 5]": {
+     "n": 35,
+     "median_km": 1.939,
+     "p90_km": 6719.646
+    },
+    "(5, 7]": {
+     "n": 2,
+     "median_km": 4.368,
+     "p90_km": 5.854
+    }
+   },
+   "MEO": {
+    "(0, 1]": {
+     "n": 4464,
+     "median_km": 0.848,
+     "p90_km": 5.761
+    },
+    "(1, 2]": {
+     "n": 1868,
+     "median_km": 0.964,
+     "p90_km": 6.864
+    },
+    "(2, 3]": {
+     "n": 312,
+     "median_km": 2.69,
+     "p90_km": 19.589
+    },
+    "(3, 5]": {
+     "n": 222,
+     "median_km": 3.335,
+     "p90_km": 35.864
+    },
+    "(5, 7]": {
+     "n": 87,
+     "median_km": 6.342,
+     "p90_km": 95.449
+    }
+   }
+  },
+  "note": "difference between consecutive element sets at the later epoch; an estimate of element-set error, not of propagator error"
+ }
+}

@@ -213,7 +213,7 @@ function openIncident(S, ctx, d) {
     id: S.nextIncidentId++,
     kind: d.kind,
     title: INCIDENT_KINDS[d.kind],
-    sat: sat.idx, satId: sat.id, vendor: sat.vendor, arch: PROFILES[sat.vendor].arch,
+    sat: sat.idx, satId: sat.id, vendor: sat.vendor, arch: sat.arch || PROFILES[sat.vendor].arch,
     state: 'confirming',
     openedAt: S.t, lastSeen: S.t, seen: 0, lastSeenK: -1,
     confirmedAt: null, decidedAt: null, closedAt: null,

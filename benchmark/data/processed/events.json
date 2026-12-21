@@ -1,0 +1,457 @@
+{
+ "rules": "Select storm and quiet windows by fixed, documented rules.\n\nThe rules are applied to the processed observations; the window list is an\noutput of the data, not a hand-picked list. Rules (also in METHODOLOGY.md):\n\nEligible span: 2000-01-01 .. 2004-12-31, the overlap of the CelesTrak\nhistorical TLE archive (ends 2004-12-31) and the OMNI 5-minute GOES proton\nrecord.\n\nSTORM: a cluster of UTC days on which either\n  (a) GOES >10 MeV integral proton flux reached >= 1000 pfu (NOAA S3), or\n  (b) SYM-H reached <= -250 nT (an intense-to-extreme geomagnetic storm).\nDays within 2 days of each other form one cluster. Each cluster is scored\n  score = max(log10(p10_max / 10) / 3, |SYM-H_min| / 450)\nand its window is [t_star - 24 h, t_star + 72 h] (96 h), where t_star is the first\n5-min sample of the cluster meeting (a) or (b). The STORM_COUNT clusters with\nthe highest score are used; ties broken by date.\n\nQUIET: a 72-h window starting 00:00 UTC in which every 3-h Kp <= 2.0,\nSYM-H >= -30 nT at all samples, GOES >10 MeV < 1 pfu at all samples, and\n>= 90 % of 5-min samples present for both. For each half-year the qualifying\nwindow with the lowest mean Kp is taken (earliest on ties).\n\nSPLIT: windows that start in 2000 are calibration (used only to tune the\ntuned-scheduler baseline E and to fix modelling choices before evaluation);\n2001-2004 windows are evaluation. Results are reported on evaluation only.\n",
+ "storm_candidates": [
+  {
+   "kind": "storm",
+   "t_star": "2003-10-28T13:45:00+00:00",
+   "start": "2003-10-27T13:45:00+00:00",
+   "end": "2003-10-31T13:45:00+00:00",
+   "p10_max_pfu": 33700.0,
+   "symh_min_nT": -427.0,
+   "score": 1.1759,
+   "days": [
+    "2003-10-28",
+    "2003-10-29",
+    "2003-10-30",
+    "2003-10-31",
+    "2003-11-02",
+    "2003-11-03"
+   ],
+   "split": "evaluation",
+   "id": "S20031027"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2001-11-04T19:55:00+00:00",
+   "start": "2001-11-03T19:55:00+00:00",
+   "end": "2001-11-07T19:55:00+00:00",
+   "p10_max_pfu": 31700.0,
+   "symh_min_nT": -313.0,
+   "score": 1.167,
+   "days": [
+    "2001-11-04",
+    "2001-11-05",
+    "2001-11-06"
+   ],
+   "split": "evaluation",
+   "id": "S20011103"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2000-07-14T12:40:00+00:00",
+   "start": "2000-07-13T12:40:00+00:00",
+   "end": "2000-07-17T12:40:00+00:00",
+   "p10_max_pfu": 24000.0,
+   "symh_min_nT": -335.0,
+   "score": 1.1267,
+   "days": [
+    "2000-07-14",
+    "2000-07-15",
+    "2000-07-16"
+   ],
+   "split": "calibration",
+   "id": "S20000713"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2001-11-23T05:15:00+00:00",
+   "start": "2001-11-22T05:15:00+00:00",
+   "end": "2001-11-26T05:15:00+00:00",
+   "p10_max_pfu": 18900.0,
+   "symh_min_nT": -233.0,
+   "score": 1.0922,
+   "days": [
+    "2001-11-23",
+    "2001-11-24"
+   ],
+   "split": "evaluation",
+   "id": "S20011122"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2003-11-20T16:00:00+00:00",
+   "start": "2003-11-19T16:00:00+00:00",
+   "end": "2003-11-23T16:00:00+00:00",
+   "p10_max_pfu": 5.449999809265137,
+   "symh_min_nT": -488.0,
+   "score": 1.0844,
+   "days": [
+    "2003-11-20",
+    "2003-11-21"
+   ],
+   "split": "evaluation",
+   "id": "S20031119"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2000-11-09T00:25:00+00:00",
+   "start": "2000-11-08T00:25:00+00:00",
+   "end": "2000-11-12T00:25:00+00:00",
+   "p10_max_pfu": 14800.0,
+   "symh_min_nT": -107.0,
+   "score": 1.0568,
+   "days": [
+    "2000-11-09",
+    "2000-11-10"
+   ],
+   "split": "calibration",
+   "id": "S20001108"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2001-09-24T18:25:00+00:00",
+   "start": "2001-09-23T18:25:00+00:00",
+   "end": "2001-09-27T18:25:00+00:00",
+   "p10_max_pfu": 12900.0,
+   "symh_min_nT": -116.0,
+   "score": 1.0369,
+   "days": [
+    "2001-09-24",
+    "2001-09-25",
+    "2001-09-26"
+   ],
+   "split": "evaluation",
+   "id": "S20010923"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2001-03-31T06:00:00+00:00",
+   "start": "2001-03-30T06:00:00+00:00",
+   "end": "2001-04-03T06:00:00+00:00",
+   "p10_max_pfu": 31.5,
+   "symh_min_nT": -434.0,
+   "score": 0.9644,
+   "days": [
+    "2001-03-31"
+   ],
+   "split": "evaluation",
+   "id": "S20010330"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2004-11-08T03:00:00+00:00",
+   "start": "2004-11-07T03:00:00+00:00",
+   "end": "2004-11-11T03:00:00+00:00",
+   "p10_max_pfu": 495.0,
+   "symh_min_nT": -393.0,
+   "score": 0.8733,
+   "days": [
+    "2004-11-08",
+    "2004-11-09",
+    "2004-11-10"
+   ]
+  },
+  {
+   "kind": "storm",
+   "t_star": "2002-04-21T05:10:00+00:00",
+   "start": "2002-04-20T05:10:00+00:00",
+   "end": "2002-04-24T05:10:00+00:00",
+   "p10_max_pfu": 2520.0,
+   "symh_min_nT": -80.0,
+   "score": 0.8005,
+   "days": [
+    "2002-04-21",
+    "2002-04-22"
+   ]
+  },
+  {
+   "kind": "storm",
+   "t_star": "2001-10-02T05:00:00+00:00",
+   "start": "2001-10-01T05:00:00+00:00",
+   "end": "2001-10-05T05:00:00+00:00",
+   "p10_max_pfu": 2360.0,
+   "symh_min_nT": -91.0,
+   "score": 0.791,
+   "days": [
+    "2001-10-02"
+   ]
+  },
+  {
+   "kind": "storm",
+   "t_star": "2004-07-26T22:50:00+00:00",
+   "start": "2004-07-25T22:50:00+00:00",
+   "end": "2004-07-29T22:50:00+00:00",
+   "p10_max_pfu": 2090.0,
+   "symh_min_nT": -115.0,
+   "score": 0.7734,
+   "days": [
+    "2004-07-26"
+   ]
+  },
+  {
+   "kind": "storm",
+   "t_star": "2000-04-06T21:45:00+00:00",
+   "start": "2000-04-05T21:45:00+00:00",
+   "end": "2000-04-09T21:45:00+00:00",
+   "p10_max_pfu": 12.300000190734863,
+   "symh_min_nT": -315.0,
+   "score": 0.7,
+   "days": [
+    "2000-04-06",
+    "2000-04-07"
+   ]
+  },
+  {
+   "kind": "storm",
+   "t_star": "2001-04-03T07:45:00+00:00",
+   "start": "2001-04-02T07:45:00+00:00",
+   "end": "2001-04-06T07:45:00+00:00",
+   "p10_max_pfu": 1110.0,
+   "symh_min_nT": -33.0,
+   "score": 0.6818,
+   "days": [
+    "2001-04-03"
+   ]
+  },
+  {
+   "kind": "storm",
+   "t_star": "2001-04-11T23:30:00+00:00",
+   "start": "2001-04-10T23:30:00+00:00",
+   "end": "2001-04-14T23:30:00+00:00",
+   "p10_max_pfu": 355.0,
+   "symh_min_nT": -275.0,
+   "score": 0.6111,
+   "days": [
+    "2001-04-11",
+    "2001-04-12"
+   ]
+  }
+ ],
+ "quiet_candidates_count": 32,
+ "windows": [
+  {
+   "kind": "storm",
+   "t_star": "2000-07-14T12:40:00+00:00",
+   "start": "2000-07-13T12:40:00+00:00",
+   "end": "2000-07-17T12:40:00+00:00",
+   "p10_max_pfu": 24000.0,
+   "symh_min_nT": -335.0,
+   "score": 1.1267,
+   "days": [
+    "2000-07-14",
+    "2000-07-15",
+    "2000-07-16"
+   ],
+   "split": "calibration",
+   "id": "S20000713"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2000-11-09T00:25:00+00:00",
+   "start": "2000-11-08T00:25:00+00:00",
+   "end": "2000-11-12T00:25:00+00:00",
+   "p10_max_pfu": 14800.0,
+   "symh_min_nT": -107.0,
+   "score": 1.0568,
+   "days": [
+    "2000-11-09",
+    "2000-11-10"
+   ],
+   "split": "calibration",
+   "id": "S20001108"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2001-03-31T06:00:00+00:00",
+   "start": "2001-03-30T06:00:00+00:00",
+   "end": "2001-04-03T06:00:00+00:00",
+   "p10_max_pfu": 31.5,
+   "symh_min_nT": -434.0,
+   "score": 0.9644,
+   "days": [
+    "2001-03-31"
+   ],
+   "split": "evaluation",
+   "id": "S20010330"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2001-09-24T18:25:00+00:00",
+   "start": "2001-09-23T18:25:00+00:00",
+   "end": "2001-09-27T18:25:00+00:00",
+   "p10_max_pfu": 12900.0,
+   "symh_min_nT": -116.0,
+   "score": 1.0369,
+   "days": [
+    "2001-09-24",
+    "2001-09-25",
+    "2001-09-26"
+   ],
+   "split": "evaluation",
+   "id": "S20010923"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2001-11-04T19:55:00+00:00",
+   "start": "2001-11-03T19:55:00+00:00",
+   "end": "2001-11-07T19:55:00+00:00",
+   "p10_max_pfu": 31700.0,
+   "symh_min_nT": -313.0,
+   "score": 1.167,
+   "days": [
+    "2001-11-04",
+    "2001-11-05",
+    "2001-11-06"
+   ],
+   "split": "evaluation",
+   "id": "S20011103"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2001-11-23T05:15:00+00:00",
+   "start": "2001-11-22T05:15:00+00:00",
+   "end": "2001-11-26T05:15:00+00:00",
+   "p10_max_pfu": 18900.0,
+   "symh_min_nT": -233.0,
+   "score": 1.0922,
+   "days": [
+    "2001-11-23",
+    "2001-11-24"
+   ],
+   "split": "evaluation",
+   "id": "S20011122"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2003-10-28T13:45:00+00:00",
+   "start": "2003-10-27T13:45:00+00:00",
+   "end": "2003-10-31T13:45:00+00:00",
+   "p10_max_pfu": 33700.0,
+   "symh_min_nT": -427.0,
+   "score": 1.1759,
+   "days": [
+    "2003-10-28",
+    "2003-10-29",
+    "2003-10-30",
+    "2003-10-31",
+    "2003-11-02",
+    "2003-11-03"
+   ],
+   "split": "evaluation",
+   "id": "S20031027"
+  },
+  {
+   "kind": "storm",
+   "t_star": "2003-11-20T16:00:00+00:00",
+   "start": "2003-11-19T16:00:00+00:00",
+   "end": "2003-11-23T16:00:00+00:00",
+   "p10_max_pfu": 5.449999809265137,
+   "symh_min_nT": -488.0,
+   "score": 1.0844,
+   "days": [
+    "2003-11-20",
+    "2003-11-21"
+   ],
+   "split": "evaluation",
+   "id": "S20031119"
+  },
+  {
+   "kind": "quiet",
+   "start": "2000-03-15T00:00:00+00:00",
+   "end": "2000-03-18T00:00:00+00:00",
+   "kp_mean": 0.608,
+   "kp_max": 2.0,
+   "symh_min_nT": -25.0,
+   "p10_max_pfu": 0.5099999904632568,
+   "half": "2000H1",
+   "split": "calibration",
+   "id": "Q20000315"
+  },
+  {
+   "kind": "quiet",
+   "start": "2000-12-14T00:00:00+00:00",
+   "end": "2000-12-17T00:00:00+00:00",
+   "kp_mean": 0.592,
+   "kp_max": 1.7,
+   "symh_min_nT": -1.0,
+   "p10_max_pfu": 0.5,
+   "half": "2000H2",
+   "split": "calibration",
+   "id": "Q20001214"
+  },
+  {
+   "kind": "quiet",
+   "start": "2001-02-03T00:00:00+00:00",
+   "end": "2001-02-06T00:00:00+00:00",
+   "kp_mean": 0.4,
+   "kp_max": 2.0,
+   "symh_min_nT": -11.0,
+   "p10_max_pfu": 0.5400000214576721,
+   "half": "2001H1",
+   "split": "evaluation",
+   "id": "Q20010203"
+  },
+  {
+   "kind": "quiet",
+   "start": "2001-12-09T00:00:00+00:00",
+   "end": "2001-12-12T00:00:00+00:00",
+   "kp_mean": 0.842,
+   "kp_max": 1.7,
+   "symh_min_nT": -6.0,
+   "p10_max_pfu": 0.8600000143051147,
+   "half": "2001H2",
+   "split": "evaluation",
+   "id": "Q20011209"
+  },
+  {
+   "kind": "quiet",
+   "start": "2002-04-04T00:00:00+00:00",
+   "end": "2002-04-07T00:00:00+00:00",
+   "kp_mean": 1.025,
+   "kp_max": 2.0,
+   "symh_min_nT": -23.0,
+   "p10_max_pfu": 0.5299999713897705,
+   "half": "2002H1",
+   "split": "evaluation",
+   "id": "Q20020404"
+  },
+  {
+   "kind": "quiet",
+   "start": "2002-09-23T00:00:00+00:00",
+   "end": "2002-09-26T00:00:00+00:00",
+   "kp_mean": 0.492,
+   "kp_max": 1.3,
+   "symh_min_nT": -5.0,
+   "p10_max_pfu": 0.5699999928474426,
+   "half": "2002H2",
+   "split": "evaluation",
+   "id": "Q20020923"
+  },
+  {
+   "kind": "quiet",
+   "start": "2003-10-10T00:00:00+00:00",
+   "end": "2003-10-13T00:00:00+00:00",
+   "kp_mean": 0.625,
+   "kp_max": 1.7,
+   "symh_min_nT": -9.0,
+   "p10_max_pfu": 0.47999998927116394,
+   "half": "2003H2",
+   "split": "evaluation",
+   "id": "Q20031010"
+  },
+  {
+   "kind": "quiet",
+   "start": "2004-06-22T00:00:00+00:00",
+   "end": "2004-06-25T00:00:00+00:00",
+   "kp_mean": 0.667,
+   "kp_max": 2.0,
+   "symh_min_nT": -12.0,
+   "p10_max_pfu": 0.6299999952316284,
+   "half": "2004H1",
+   "split": "evaluation",
+   "id": "Q20040622"
+  },
+  {
+   "kind": "quiet",
+   "start": "2004-10-26T00:00:00+00:00",
+   "end": "2004-10-29T00:00:00+00:00",
+   "kp_mean": 0.538,
+   "kp_max": 1.7,
+   "symh_min_nT": -18.0,
+   "p10_max_pfu": 0.6600000262260437,
+   "half": "2004H2",
+   "split": "evaluation",
+   "id": "Q20041026"
+  }
+ ]
+}

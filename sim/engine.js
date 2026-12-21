@@ -26,6 +26,13 @@ import { vantageStep } from './vantage.js';
 import { baselineStep } from './baseline.js';
 import { LIMITS } from './hardware.js';
 import { metrics } from './metrics.js';
+import { trackAdvance } from './track.js';
+import { sunEci } from './orbit.js';
+
+/* Extra policies registered by the historical benchmark (benchmark/policies).
+   Empty unless something registers one, so the site's runs are unchanged. */
+export const POLICIES = new Map();
+export function registerPolicy(name, fn) { POLICIES.set(name, fn); }
 
 export const DEFAULTS = Object.freeze({
   seed: 20260921,
@@ -94,7 +101,7 @@ export class Simulation {
 
   refreshLinks() {
     const S = this.S;
-    S.links = computeLinks(S.sats);
+    S.links = S.noLinks ? { links: [], adj: S.sats.map(() => []) } : computeLinks(S.sats);
     for (const sat of S.sats) sat.contact = S.t < S.groundOutageUntil ? -1 : groundContact(sat);
   }
 
@@ -108,6 +115,11 @@ export class Simulation {
     while (S.schedule.length && S.schedule[0].t <= S.t) {
       const f = S.schedule.shift();
       applyFault(S, f, ctx.emit);
+    }
+    if (S.track) {
+      // historical replay: recorded drivers up to now, and the Sun where it was
+      trackAdvance(S);
+      S.sun = sunEci(S.epochMs + S.t * 1000);
     }
     for (const sat of S.sats) if (sat.rjpGrowth > 0) sat.rjpMult *= 1 + sat.rjpGrowth * S.dt / 3600;
     for (const sat of S.sats) updateGeometry(S, sat, S.t);
@@ -131,6 +143,7 @@ export class Simulation {
     }
 
     if (S.policy === 'vantage') vantageStep(S, ctx);
+    else if (POLICIES.has(S.policy)) POLICIES.get(S.policy)(S, ctx);
     else baselineStep(S, ctx);
 
     if (S.k % this.cfg.histEvery === 0) this.record();

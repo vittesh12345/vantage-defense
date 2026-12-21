@@ -23,6 +23,7 @@
    labelled as such wherever they are shown. */
 
 import { geomagLatFromLatLon } from './orbit.js';
+import { trackFlux, trackSpeActive } from './track.js';
 
 export function smoothstep(e0, e1, x) {
   const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
@@ -44,6 +45,7 @@ export function quietSpaceWeather() {
 
 /* SPE time profile in [0, 1]. */
 export function speProfile(sw, t) {
+  if (sw.trackId != null) return trackSpeActive(sw, t); // historical replay only
   const e = sw.spe;
   if (!e) return 0;
   const dt = t - e.start;
@@ -58,6 +60,7 @@ export function speCutoff(severity) { return 63 - 12 * severity; }
 
 /* Flux index at a position. lat/lon/mlat in degrees, alt in km. */
 export function radiationAt(lat, lon, altKm, mlat, sw, t) {
+  if (sw.trackId != null) return trackFlux(sw, lat, lon, altKm, t); // historical replay only
   const am = Math.abs(mlat);
   const gcr = 1 + 3 * smoothstep(35, 65, am);
 

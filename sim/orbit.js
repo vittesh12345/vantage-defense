@@ -9,6 +9,7 @@
    satellite is, whether it is sunlit, who it can talk to) is computed, never
    scripted. Units: km, seconds, radians. */
 
+import { trackEci } from './track.js';
 import { MU, R_EARTH, J2, OMEGA_EARTH, DEG, TAU, LINK_GRAZE_KM,
   GEOMAG_POLE_LAT, GEOMAG_POLE_LON } from './constants.js';
 
@@ -28,6 +29,7 @@ export function circularElements(altKm, incDeg, raanDeg, argLatDeg) {
 /* ECI position (km) at t seconds after epoch. */
 export function eciAt(el, t, out) {
   out = out || [0, 0, 0];
+  if (el.track != null) return trackEci(el, t, out); // historical replay only
   const u = el.u0 + el.n * t;
   const raan = el.raan0 + el.raanDot * t;
   const cu = Math.cos(u), su = Math.sin(u);

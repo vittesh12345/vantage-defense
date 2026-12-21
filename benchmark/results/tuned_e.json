@@ -1,0 +1,68 @@
+{
+ "objective": "mean over calibration windows x seeds of completion_rate - 100 * undetected_error_rate",
+ "calibration_windows": [
+  "S20000713",
+  "S20001108",
+  "Q20000315",
+  "Q20001214"
+ ],
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "grid": {
+  "fluxDmr": [
+   50,
+   200,
+   1000,
+   5000
+  ],
+  "fluxTmr": [
+   500,
+   2000,
+   10000,
+   1000000000000.0
+  ],
+  "katSec": [
+   240,
+   600
+  ]
+ },
+ "scores": {
+  "{\"fluxDmr\": 50, \"fluxTmr\": 500, \"katSec\": 240}": 0.995319,
+  "{\"fluxDmr\": 50, \"fluxTmr\": 500, \"katSec\": 600}": 0.989091,
+  "{\"fluxDmr\": 50, \"fluxTmr\": 2000, \"katSec\": 240}": 0.996275,
+  "{\"fluxDmr\": 50, \"fluxTmr\": 2000, \"katSec\": 600}": 0.990027,
+  "{\"fluxDmr\": 50, \"fluxTmr\": 10000, \"katSec\": 240}": 0.996564,
+  "{\"fluxDmr\": 50, \"fluxTmr\": 10000, \"katSec\": 600}": 0.990295,
+  "{\"fluxDmr\": 50, \"fluxTmr\": 1000000000000.0, \"katSec\": 240}": 0.997126,
+  "{\"fluxDmr\": 50, \"fluxTmr\": 1000000000000.0, \"katSec\": 600}": 0.990818,
+  "{\"fluxDmr\": 200, \"fluxTmr\": 500, \"katSec\": 240}": 0.995337,
+  "{\"fluxDmr\": 200, \"fluxTmr\": 500, \"katSec\": 600}": 0.98903,
+  "{\"fluxDmr\": 200, \"fluxTmr\": 2000, \"katSec\": 240}": 0.996275,
+  "{\"fluxDmr\": 200, \"fluxTmr\": 2000, \"katSec\": 600}": 0.989968,
+  "{\"fluxDmr\": 200, \"fluxTmr\": 10000, \"katSec\": 240}": 0.996564,
+  "{\"fluxDmr\": 200, \"fluxTmr\": 10000, \"katSec\": 600}": 0.990249,
+  "{\"fluxDmr\": 200, \"fluxTmr\": 1000000000000.0, \"katSec\": 240}": 0.997126,
+  "{\"fluxDmr\": 200, \"fluxTmr\": 1000000000000.0, \"katSec\": 600}": 0.990818,
+  "{\"fluxDmr\": 1000, \"fluxTmr\": 2000, \"katSec\": 240}": 0.996275,
+  "{\"fluxDmr\": 1000, \"fluxTmr\": 2000, \"katSec\": 600}": 0.989947,
+  "{\"fluxDmr\": 1000, \"fluxTmr\": 10000, \"katSec\": 240}": 0.996564,
+  "{\"fluxDmr\": 1000, \"fluxTmr\": 10000, \"katSec\": 600}": 0.990232,
+  "{\"fluxDmr\": 1000, \"fluxTmr\": 1000000000000.0, \"katSec\": 240}": 0.997126,
+  "{\"fluxDmr\": 1000, \"fluxTmr\": 1000000000000.0, \"katSec\": 600}": 0.990818,
+  "{\"fluxDmr\": 5000, \"fluxTmr\": 10000, \"katSec\": 240}": 0.996556,
+  "{\"fluxDmr\": 5000, \"fluxTmr\": 10000, \"katSec\": 600}": 0.990223,
+  "{\"fluxDmr\": 5000, \"fluxTmr\": 1000000000000.0, \"katSec\": 240}": 0.997126,
+  "{\"fluxDmr\": 5000, \"fluxTmr\": 1000000000000.0, \"katSec\": 600}": 0.990818
+ },
+ "best": {
+  "fluxDmr": 50,
+  "fluxTmr": 1000000000000.0,
+  "katSec": 240
+ },
+ "best_score": 0.9971260401160575
+}

@@ -37,15 +37,17 @@ export const PLACEMENT = [
 
 export function satName(idx) { return `SAT-${String(idx + 1).padStart(2, '0')}`; }
 
-export function makeSatellite(idx, plane, slot, vendor, el, rng) {
-  const D = PROFILES[vendor].datasheet;
-  const P = truthParams(vendor, rng);
+export function makeSatellite(idx, plane, slot, vendor, el, rng, hw = null) {
+  // hw: a hardware profile supplied by the historical benchmark (inert otherwise)
+  const D = hw ? hw.datasheet : PROFILES[vendor].datasheet;
+  const P = truthParams(vendor, rng, hw);
   return {
     idx,
     id: satName(idx),
     plane,
     slot,
     vendor,
+    arch: hw ? hw.arch : PROFILES[vendor].arch,
     D,
     P,
     el,
@@ -117,7 +119,9 @@ export function buildState(cfg) {
     transfers: [],
     nextTransferId: 1,
     links: { links: [], adj: [] },
-    sw: quietSpaceWeather(),
+    sw: cfg.track ? { ...quietSpaceWeather(), trackId: cfg.track } : quietSpaceWeather(),
+    track: cfg.track || null,
+    noLinks: !!cfg.noCrosslinks,
     faultLog: [],
     schedule: [],
     events: [],
@@ -139,10 +143,10 @@ export function buildState(cfg) {
          public elements at the epoch (sky/seed.js). Only the orbit changes;
          the hardware, workloads and faults on board stay simulated. */
       const o = cfg.orbits && cfg.orbits[idx];
-      const el = o
+      const el = cfg.track ? { track: cfg.track, slot: idx } : o
         ? circularElements(o.altKm, o.incDeg, o.raanDeg, o.argLatDeg)
         : circularElements(ALT_KM, INC_DEG, p * raanStep + cfg.raanOffsetDeg, s * (360 / PER_PLANE) + p * phase + cfg.phaseOffsetDeg);
-      const sat = makeSatellite(idx, p, s, SLOT_VENDOR[s], el, rng);
+      const sat = makeSatellite(idx, p, s, cfg.hardware ? cfg.hardware.key : SLOT_VENDOR[s], el, rng, cfg.hardware);
       if (o) sat.orbitOf = { name: o.name, norad: o.norad };
       sat.soc = 0.78 + 0.18 * rng();
       S.sats.push(sat);

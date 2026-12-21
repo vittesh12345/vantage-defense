@@ -125,8 +125,8 @@ export const LINK = Object.freeze({
 
 /* Resolve the truth parameters for one unit: the datasheet, the vendor's
    in-orbit deviation, and a small unit-to-unit manufacturing spread. */
-export function truthParams(profileKey, rng) {
-  const p = PROFILES[profileKey];
+export function truthParams(profileKey, rng, hw = null) {
+  const p = hw || PROFILES[profileKey];
   const d = p.datasheet;
   const s = p.truthScale || {};
   const spread = (k) => 1 + (rng() - 0.5) * 2 * k;
