@@ -144,3 +144,26 @@ test('conventional alert follows the observed GOES episode, never before it', { 
   const r2 = runJob({ id: 'al2', window: 'S20031027', slots: SLOTS, hw: 'orin-nx', policy: 'baseline', doctrine: 'safe-payload', seed: 1, durationSec: first + 1000 });
   assert.equal(r2.counts['ops:spe-alert'], 1);
 });
+
+test('browser core: the page worker setup (24-satellite subset, re-indexed slots) reproduces the node runner byte for byte', { skip: !HAVE }, async () => {
+  const core = await import('../replay/core.mjs');
+  const hdr = JSON.parse(fs.readFileSync(path.join(PROC, 'S20031027.json'), 'utf8'));
+  const buf = fs.readFileSync(path.join(PROC, 'S20031027.bin'));
+  const all = new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
+  const per = hdr.n * 3;
+  // cut the subset exactly as benchmark/web/export_site.py does: r of the slots, then v of the slots
+  const sub = new Float32Array(2 * SLOTS.length * per);
+  SLOTS.forEach((s, k) => {
+    sub.set(all.subarray(s * per, (s + 1) * per), k * per);
+    sub.set(all.subarray((hdr.nsat + s) * per, (hdr.nsat + s + 1) * per), (SLOTS.length + k) * per);
+  });
+  const W = core.windowFromBuffer({ ...hdr, nsat: SLOTS.length, satellites: SLOTS.map((i) => hdr.satellites[i]) }, sub);
+  const ap8 = JSON.parse(fs.readFileSync(path.join(PROC, '..', 'ap8_p30_grid.json'), 'utf8'));
+  core.setProvider({ window: () => W, ap8: (w) => core.ap8FromJson(ap8, w) });
+  for (const policy of ['vantage', 'tuned-scheduler']) {
+    const job = { id: 'b', window: 'S20031027', hw: 'orin-nx', policy, seed: 31, durationSec: 30 * 3600, incidents: true, seriesEvery: 900, tuned: { fluxDmr: 50, fluxTmr: 1e12, katSec: 240 } };
+    const node = runJob({ ...job, slots: SLOTS });
+    const browser = core.runJob({ ...job, slots: SLOTS.map((_, k) => k) });
+    assert.equal(strip(browser), strip(node), policy);
+  }
+});

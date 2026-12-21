@@ -6,3 +6,4 @@ pyarrow==27.0.0
 scipy==1.18.1
 sgp4==2.27
 spacepy==0.8.0
+markdown==3.10

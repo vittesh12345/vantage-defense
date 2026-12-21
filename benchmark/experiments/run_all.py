@@ -94,7 +94,7 @@ def main(arms):
     for arm in arms or list(plan):
         jobs = plan[arm]()
         print(arm, len(jobs), 'jobs', flush=True)
-        run_jobs(jobs, os.path.join(RES, 'runs', f'{arm}.jsonl'), label=arm)
+        run_jobs(jobs, os.path.join(RES, 'runs', f'{arm}.jsonl'), workers=int(os.environ.get('BENCH_WORKERS', os.cpu_count() or 4)), label=arm)
 
 
 if __name__ == '__main__':

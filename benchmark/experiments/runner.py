@@ -32,6 +32,23 @@ def groups_for(window_hdr, G, size=24):
     return out
 
 
+def replayed_trajectories(df):
+    """Satellite-period trajectories actually replayed, per arm, from a
+    RESULTS.csv frame: {arm: set((window, norad))}."""
+    out = {}
+    for arm, d in df.groupby('arm'):
+        pairs = set()
+        for w, dw in d.groupby('window'):
+            hdr = load_hdr(w)
+            G = int(dw.group.max()) + 1
+            groups = groups_for(hdr, G)
+            for g in dw.group.unique():
+                for i in groups[int(g)]:
+                    pairs.add((w, hdr['satellites'][i]['norad']))
+        out[arm] = pairs
+    return out
+
+
 def load_hdr(wid):
     return json.load(open(os.path.join(ROOT, 'data', 'processed', 'replay', wid + '.json')))
 

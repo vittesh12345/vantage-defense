@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Historical replay benchmark · Vantage</title>
+<meta name="description" content="Vantage's decision engine and five baselines replayed on recorded space weather and real historical satellite orbits from 2000 to 2004. Simulated computing, measured drivers, every result reported, including where Vantage does worse." />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#0e0f12" />
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../styles/tokens.css">
+<link rel="stylesheet" href="../styles/site.css">
+<link rel="stylesheet" href="../styles/ui.css">
+<link rel="stylesheet" href="../reliability/rel.css">
+<link rel="stylesheet" href="hist.css">
+<noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
+</head>
+<body class="has-dark-hero">
+
+<a class="skip-link" href="#main">Skip to main content</a>
+<header id="hdr">
+  <div class="wrap">
+    <nav class="nav-pill">
+      <a class="brand" href="../">
+        <span class="mark">
+          <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+            <polygon points="45.6,19.1 2.6,48.1 19.0,58.8 34.9,53.8 18.8,46.6 45.6,26.3"/>
+            <polygon points="54.4,19.1 97.4,48.1 81.0,58.8 65.1,53.8 81.2,46.6 54.4,26.3"/>
+            <polygon points="29.0,66.9 50.0,80.9 71.0,67.1 57.0,68.9 50.0,73.5 43.0,68.9"/>
+            <circle cx="50" cy="49.8" r="6.3"/>
+          </svg>
+        </span>
+        VANTAGE
+      </a>
+      <div class="navlinks" id="primary-nav">
+        <a href="../mission-control/">Mission Control</a>
+        <a href="../reliability/">Reliability</a>
+        <a href="./" aria-current="page">Historical replay</a>
+        <a href="../#capabilities">Products</a>
+        <a class="nav-extra" href="../contact/">Request a briefing</a>
+      </div>
+      <div class="nav-right">
+        <a href="#run" class="nav-cta"><span>Run a replay</span></a>
+        <button class="nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-nav">
+          <svg viewBox="0 0 24 24" stroke-width="1.6" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- HEAD (dark) -->
+  <section class="sec sec-wide page-head tone-dark" id="top">
+    <div class="wrap">
+      <span class="eyebrow reveal">Historical replay benchmark</span>
+      <h1 class="reveal">Recorded storms. Real orbits. Simulated computers.</h1>
+      <p class="lede reveal">We replayed the space weather that was measured during eight solar storms and nine quiet periods from 2000 to 2004 along the orbits that real satellites actually flew, and asked how a payload computer would have fared under Vantage's decision engine and under five simpler policies. The space weather and orbits are historical records. The computers, their faults and every policy decision are simulated. No satellite in this benchmark ever carried Vantage or the processors modeled here.</p>
+      <div class="rel-cta reveal">
+        <a class="btn btn-solid" href="#run">Re-run a storm in your browser</a>
+        <a class="btn" href="#results">See every result</a>
+      </div>
+      <div class="page-meta reveal" id="meta">
+        <span>Loading benchmark counts</span>
+      </div>
+      <dl class="pv-legend hist-legend reveal" aria-label="What the labels mean">
+        <div><dt><span class="pv pv-hist"><i aria-hidden="true">■</i>Historical observation</span></dt><dd>Measured and archived at the time: GOES proton flux, SYM-H, Kp, and orbital element sets published for the satellite then. Read from public archives, never adjusted.</dd></div>
+        <div><dt><span class="pv pv-model"><i aria-hidden="true">◆</i>Model</span></dt><dd>Computed from observations: SGP4 positions, the radiation each satellite would have seen (geomagnetic cutoff, AP8 trapped protons, cosmic rays). An estimate, not a dose measurement.</dd></div>
+        <div><dt><span class="pv pv-spec"><i aria-hidden="true">▲</i>Published or assumed</span></dt><dd>Hardware parameters from product briefs, or assumptions stated in ASSUMPTIONS.md and swept in the sensitivity analysis. Not radiation test results.</dd></div>
+        <div><dt><span class="pv pv-sim"><i aria-hidden="true">◌</i>Simulated</span></dt><dd>Produced by the simulator from a seed: upsets, latch-ups, reboots, verification, policy decisions, delivered outputs. Not spacecraft data.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- STORMS (dark) -->
+  <section class="sec tone-dark" id="storms">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">The periods</span>
+        <h2>Chosen by rule, not by hand.</h2>
+        <p id="rule-text">Storms: every period from 2000 to 2004 when the GOES &gt;10 MeV proton flux reached 1000 pfu or SYM-H fell to -250 nT, ranked by severity. Quiet periods: 72 hours with Kp at or below 2, SYM-H at or above -30 nT and no proton event, the quietest in each half-year. Periods in 2000 were used only to tune the strongest baseline; the rest are the evaluation set.</p>
+      </div>
+      <div class="win-pick" id="win-pick" role="tablist" aria-label="Replay period"></div>
+      <div class="frame hist-frame">
+        <div class="frame-bar"><span id="drv-title">MEASURED DRIVERS</span><span class="grow"></span><span class="pv pv-hist"><i aria-hidden="true">■</i>Historical observation</span></div>
+        <div class="drv" id="drivers">
+          <figure class="chart" id="ch-p10"><figcaption>GOES proton flux above 10 MeV <small>pfu, log scale</small></figcaption><div class="plot"></div></figure>
+          <figure class="chart" id="ch-symh"><figcaption>SYM-H <small>nT, ring current; more negative is a stronger storm</small></figcaption><div class="plot"></div></figure>
+          <figure class="chart" id="ch-kp"><figcaption>Kp <small>3-hour planetary index</small></figcaption><div class="plot"></div></figure>
+        </div>
+        <p class="drv-foot mono" id="drv-foot"></p>
+        <details class="tbl-toggle"><summary>Table view of this period</summary><div class="table-wrap" id="drv-table"></div></details>
+      </div>
+      <div class="win-res" id="win-res"></div>
+    </div>
+  </section>
+
+  <!-- RUN (dark) -->
+  <section class="sec tone-dark" id="run">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Run it yourself</span>
+        <h2>The benchmark engine, running in this tab.</h2>
+        <p>Pick a period, a seed and a baseline. Your browser loads the 24 historical trajectories the benchmark used for that period and runs the same engine code twice, once under Vantage and once under the baseline, with the same random numbers. When the seed is one the benchmark ran, the page checks your result against the recorded one.</p>
+      </div>
+      <div class="run-bar frame">
+        <div class="run-ctl">
+          <label><span>Period</span><select id="r-win"></select></label>
+          <label><span>Seed</span><select id="r-seed"></select></label>
+          <label><span>Compare with</span><select id="r-base">
+            <option value="E">E · Tuned autonomous FDIR + scheduler</option>
+            <option value="B">B · Conventional FDIR</option>
+            <option value="C">C · Conservative suspend</option>
+            <option value="D">D · Static TMR redundancy</option>
+            <option value="A">A · No intervention</option>
+          </select></label>
+          <label><span>Hardware</span><select id="r-hw">
+            <option value="orin-nx">Orin NX class (COTS)</option>
+            <option value="agx-orin">AGX Orin class (COTS)</option>
+            <option value="rt-fpga">Rad-tolerant FPGA class</option>
+          </select></label>
+          <button class="btn btn-solid" id="r-go" type="button">Run replay</button>
+        </div>
+        <div class="run-prog" id="r-prog" aria-live="polite"></div>
+      </div>
+
+      <div id="r-out" hidden>
+        <div class="match" id="r-match" role="status"></div>
+        <div class="table-wrap"><table class="arms-table cmp" id="r-cmp"></table></div>
+
+        <div class="frame hist-frame">
+          <div class="frame-bar"><span>TIMELINE</span><span class="grow mono" id="t-clock"></span><span class="tag-sim">SIMULATED</span></div>
+          <div class="scrub">
+            <button class="btn" id="t-play" type="button" aria-label="Play">Play</button>
+            <input type="range" id="t-range" min="0" max="0" value="0" aria-label="Replay time" />
+            <select id="t-speed" aria-label="Playback speed"><option value="1">1 h/s</option><option value="4" selected>4 h/s</option><option value="12">12 h/s</option></select>
+          </div>
+          <div class="map-wrap">
+            <canvas id="map" width="1200" height="600" aria-label="Ground positions of the 24 satellites, coloured by modeled particle flux"></canvas>
+            <div class="map-key mono"><span class="pv pv-model"><i aria-hidden="true">◆</i>Model</span> dot colour: modeled equivalent &gt;30 MeV proton flux at the satellite <span class="ramp" id="flux-ramp"></span></div>
+          </div>
+          <div class="lanes">
+            <figure class="lane-fig"><figcaption><b class="sw" data-c="V"></b>Vantage: compute state per satellite</figcaption><canvas id="lane-V" height="240"></canvas></figure>
+            <figure class="lane-fig"><figcaption><b class="sw" id="lane-base-sw"></b><span id="lane-base-name">Baseline</span>: compute state per satellite</figcaption><canvas id="lane-B" height="240"></canvas></figure>
+          </div>
+          <div class="lane-key mono" id="lane-key"></div>
+          <div class="tip" id="tip" role="tooltip" hidden></div>
+        </div>
+
+        <div class="frame hist-frame db">
+          <div class="frame-bar"><span>VANTAGE DECISIONS IN THIS RUN</span><span class="grow" id="inc-count"></span><span class="tag-sim">SIMULATED</span></div>
+          <div class="db-body">
+            <div class="db-list" id="inc-list" role="listbox" aria-label="Incidents"></div>
+            <article class="db-detail" id="inc-detail" aria-live="polite"></article>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RESULTS (light) -->
+  <section class="sec sec-wide tone-light" id="results">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Results</span>
+        <h2>Every comparison, with its uncertainty.</h2>
+        <p>Vantage against each baseline on the evaluation periods. Totals pooled over every satellite, seed and period; 95% intervals from a bootstrap that resamples periods, then satellite groups, then seeds, so correlated runs are not counted as independent. Green means Vantage did better, red means it did worse, grey means the interval includes no difference. Generated from SUMMARY.json; nothing on this table is typed by hand.</p>
+      </div>
+      <div class="res-pick" id="res-pick" role="tablist" aria-label="Hardware and analysis arm"></div>
+      <div class="table-wrap"><table class="arms-table on-light res" id="res-table"></table></div>
+      <p class="rel-foot" id="res-foot"></p>
+
+      <h3 class="h3 sub-h">Where Vantage did worse</h3>
+      <ul class="worse" id="worse"></ul>
+
+      <h3 class="h3 sub-h">Sensitivity: does the answer survive different assumptions?</h3>
+      <p class="rel-foot">Each row changes one modeling assumption on two storms and two quiet periods (10 seeds, 24 satellites each) and repeats the Vantage against tuned scheduler (E) comparison.</p>
+      <div class="table-wrap"><table class="arms-table on-light" id="sens-table"></table></div>
+    </div>
+  </section>
+
+  <!-- NAMED EVENTS (dark) -->
+  <section class="sec tone-dark" id="named">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Named storms</span>
+        <h2>Not every famous storm can be replayed honestly.</h2>
+        <p>Historical orbital elements for any satellite after 2004 are not publicly downloadable without an account, and public proton flux in the archive we could reach ends in 2020. We did not substitute today's orbits propagated backwards, and we did not invent missing measurements. These events are characterized from what was measured; only Halloween 2003 is replayed.</p>
+      </div>
+      <div class="table-wrap"><table class="arms-table" id="named-table"></table></div>
+    </div>
+  </section>
+
+  <!-- LIMITS (light) -->
+  <section class="sec tone-light" id="limits">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Read this before quoting a number</span>
+        <h2>What this benchmark is not.</h2>
+      </div>
+      <dl class="labels hist-limits">
+        <div><dt>Not flight data</dt><dd>Faults, outputs and decisions are simulated. Only the orbits and the space weather are historical.</dd></div>
+        <div><dt>Not a dose measurement</dt><dd>Particle flux at each satellite is modeled from GOES, SYM-H and AP8. Real shielding and spectra differ.</dd></div>
+        <div><dt>Not test-derived hardware</dt><dd>Upset and latch-up cross-sections are stated assumptions, not test results for any part, and are swept tenfold either way.</dd></div>
+        <div><dt>Not a trained AI</dt><dd>Vantage's decisions here are rules and look-ahead simulation with stated weights. Baseline E was tuned on 2000 only.</dd></div>
+        <div><dt>Not operator failures</dt><dd>The February 2022 Starlink losses were caused by atmospheric drag after launch, not by computing faults, and are not used as evidence here.</dd></div>
+      </dl>
+      <p class="rel-foot">Method, sources and assumptions: <a href="https://github.com/vittesh12345/vantage-defense/tree/claude/historical-benchmark/benchmark">benchmark/ on GitHub</a> (BENCHMARK_REPORT.md, METHODOLOGY.md, DATA_SOURCES.md, ASSUMPTIONS.md, VALIDATION_REPORT.md, REPRODUCE.md).</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-bot">
+      <p>© 2026 Vantage · Historical replay benchmark</p>
+      <span class="region"><span>SIMULATED COMPUTING</span><span>MEASURED SPACE WEATHER</span><span>HISTORICAL ORBITS</span></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../scripts/site.js" defer></script>
+<script type="module" src="js/hist.js"></script>
+</body>
+</html>

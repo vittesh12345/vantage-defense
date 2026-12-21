@@ -98,54 +98,72 @@ def agg(df, m):
 def improvement(base, van, m):
     if np.isnan(base) or np.isnan(van):
         return np.nan
+    if abs(base) <= 1e-9:
+        return np.nan
+    if abs(van - base) <= 1e-9 * max(abs(base), abs(van)):
+        return 0.0
     d = METRICS[m]
     if d < 0:
         return (base - van) / base * 100 if base != 0 else np.nan
     return (van - base) / base * 100 if base != 0 else np.nan
 
 
-def boot_index(units, rng):
-    """units: DataFrame with window, group, seed (one row per paired unit)."""
-    wins = units.window.unique()
-    pick = []
-    for w in rng.choice(wins, len(wins)):
-        u = units[units.window == w]
-        gs = u.group.unique()
-        for g in rng.choice(gs, len(gs)):
-            ug = u[u.group == g]
-            pick.extend(rng.choice(ug.index.values, len(ug)))
-    return pick
+def boot_weights(units, rng, nboot):
+    """Hierarchical bootstrap as a (nboot x n_units) matrix of counts:
+    resample windows, then groups within each drawn window, then seeds
+    within each drawn group."""
+    u = units.reset_index(drop=True)
+    wins = u.window.unique()
+    by_w = {w: {g: u.index[(u.window == w) & (u.group == g)].values for g in u[u.window == w].group.unique()} for w in wins}
+    W = np.zeros((nboot, len(u)), dtype=np.float64)
+    for b in range(nboot):
+        for w in rng.choice(wins, len(wins)):
+            gs = list(by_w[w])
+            for gi in rng.choice(len(gs), len(gs)):
+                ix = by_w[w][gs[gi]]
+                np.add.at(W[b], rng.choice(ix, len(ix)), 1)
+    return W
+
+
+def _numden(df, m):
+    if m in RATIO:
+        a, b = RATIO[m]
+        return df[a].values.astype(float), df[b].values.astype(float)
+    return df[m].values.astype(float), None
 
 
 def compare(df, code, metrics, rng, nboot=B):
     """Paired comparison of V vs `code` over df (one arm)."""
-    piv = {}
-    for c in (code, 'V'):
-        x = df[df.code == c].set_index(['window', 'group', 'seed']).sort_index()
-        piv[c] = x
+    piv = {c: df[df.code == c].set_index(['window', 'group', 'seed']).sort_index() for c in (code, 'V')}
     keys = piv['V'].index.intersection(piv[code].index)
     X, V = piv[code].loc[keys].reset_index(), piv['V'].loc[keys].reset_index()
     units = X[['window', 'group', 'seed']]
+    W = boot_weights(units, rng, nboot)
     out = {}
-    idxs = [boot_index(units, rng) for _ in range(nboot)]
     for m in metrics:
         b, v = agg(X, m), agg(V, m)
         imp = improvement(b, v, m)
-        bs_imp, bs_diff = [], []
-        for ix in idxs:
-            bb, vv = agg(X.iloc[ix], m), agg(V.iloc[ix], m)
-            bs_imp.append(improvement(bb, vv, m))
-            bs_diff.append(vv - bb)
-        bs_imp = np.array(bs_imp, float)
-        bs_diff = np.array(bs_diff, float)
+        xn, xd = _numden(X, m)
+        vn, vd = _numden(V, m)
+        with np.errstate(invalid='ignore', divide='ignore'):
+            bb = W @ np.nan_to_num(xn) / (W @ xd if xd is not None else 1)
+            vv = W @ np.nan_to_num(vn) / (W @ vd if vd is not None else 1)
+            d = METRICS[m]
+            # floating-point noise (sums that differ only in the last bits) is
+            # not a difference; a near-zero baseline makes a percentage undefined
+            dd = (bb - vv) if d < 0 else (vv - bb)
+            dd = np.where(np.abs(dd) <= 1e-9 * np.maximum(np.abs(bb), np.abs(vv)), 0.0, dd)
+            bs_imp = np.where(np.abs(bb) > 1e-9, dd / np.where(bb == 0, 1, bb) * 100, np.nan)
+        bs_diff = np.where(np.abs(vv - bb) <= 1e-9 * np.maximum(np.abs(bb), np.abs(vv)), 0.0, vv - bb)
         ok = bs_imp[np.isfinite(bs_imp)]
+        fin = bs_diff[np.isfinite(bs_diff)]
         out[m] = {
             'baseline': None if np.isnan(b) else float(b), 'vantage': None if np.isnan(v) else float(v),
-            'diff': None if np.isnan(v - b) else float(v - b),
-            'diff_ci95': [float(np.nanpercentile(bs_diff, 2.5)), float(np.nanpercentile(bs_diff, 97.5))] if np.isfinite(bs_diff).any() else None,
+            'diff': None if np.isnan(v - b) else (0.0 if abs(v - b) <= 1e-9 * max(abs(b), abs(v)) else float(v - b)),
+            'diff_ci95': [float(np.percentile(fin, 2.5)), float(np.percentile(fin, 97.5))] if len(fin) > 0.9 * nboot else None,
             'improvement_pct': None if not np.isfinite(imp) else float(imp),
             'improvement_ci95': [float(np.percentile(ok, 2.5)), float(np.percentile(ok, 97.5))] if len(ok) > 0.9 * nboot else None,
-            'note': ('baseline total is zero: improvement undefined' if (b == 0) else None),
+            'note': ('baseline total is zero: improvement undefined' if (abs(b) <= 1e-9) else None),
         }
     out['_units'] = int(len(units))
     return out
