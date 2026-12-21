@@ -22,3 +22,7 @@ benchmark/data/processed/sw_5min.parquet
 benchmark/data/processed/kp_3h.parquet
 benchmark/data/processed/sw_hourly.parquet
 benchmark/results/tuning_e.jsonl
+
+# Raw run logs are large; the repository keeps gzip copies (results/runs/*.jsonl.gz)
+benchmark/results/runs/*.jsonl
+benchmark/results/incidents_full.jsonl

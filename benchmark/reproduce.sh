@@ -7,12 +7,21 @@
 #
 # Needs: python3.13 (or set PYTHON), node >= 20, network access to
 # celestrak.org and gov-nasa-hdrl-data1.s3.amazonaws.com. No credentials.
+#   bash benchmark/reproduce.sh --from-committed
+#                                          # reuse the run logs kept in the
+#                                          # repository; run only missing jobs
 # Runs are resumable: re-running skips jobs already in results/runs/*.jsonl.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PY_BOOT="${PYTHON:-python3.13}"
 VENV=benchmark/.venv
-QUICK=0; [ "${1:-}" = "--quick" ] && QUICK=1
+QUICK=0; FROM_COMMITTED=0
+for a in "$@"; do
+  case "$a" in
+    --quick) QUICK=1 ;;
+    --from-committed) FROM_COMMITTED=1 ;;
+  esac
+done
 
 step() { printf '\n== %s\n' "$*"; }
 
@@ -46,6 +55,14 @@ step "Tune baseline E on calibration periods only"
 [ -f benchmark/results/tuned_e.json ] || $PY benchmark/experiments/tune_e.py
 
 step "Experiments"
+# By default every job runs again. --from-committed unpacks the run logs kept in
+# the repository (results/runs/*.jsonl.gz) first, so only missing jobs run.
+if [ "$FROM_COMMITTED" = 1 ]; then
+  for gz in benchmark/results/runs/*.jsonl.gz; do
+    [ -e "$gz" ] || continue
+    [ -e "${gz%.gz}" ] || gunzip -k "$gz"
+  done
+fi
 if [ "$QUICK" = 1 ]; then
   $PY benchmark/experiments/run_all.py sens-no-latch-weights
 else
@@ -54,6 +71,9 @@ else
     sens-cutoff-0 sens-cutoff-4 sens-ap8min sens-latency-30min sens-agent-5W \
     sens-hidden-gap sens-thermal-stress sens-weights-x10 xlink
 fi
+
+# Keep compressed copies of the raw run logs (the .jsonl files are not tracked).
+for f in benchmark/results/runs/*.jsonl; do gzip -kf -n "$f"; done
 
 step "Statistics, incident dataset, figures"
 $PY benchmark/experiments/analyze.py

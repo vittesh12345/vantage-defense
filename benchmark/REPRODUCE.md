@@ -23,7 +23,7 @@ bash benchmark/reproduce.sh --quick
 
 ## Determinism
 
-Every run is deterministic in its job specification (period, satellite group, hardware class, policy, seed, model settings). Re-running a job reproduces its line in `results/runs/<arm>.jsonl` exactly, except `runtimeMs`; `validate_benchmark.py` re-runs a random sample to check this. Runs are resumable: an interrupted `run_all.py` skips jobs whose ids are already recorded.
+Every run is deterministic in its job specification (period, satellite group, hardware class, policy, seed, model settings). Re-running a job reproduces its line in `results/runs/<arm>.jsonl` exactly, except `runtimeMs`; `validate_benchmark.py` re-runs a random sample to check this. Runs are resumable: an interrupted `run_all.py` skips jobs whose ids are already recorded. The raw logs are large, so the repository keeps gzip copies (`results/runs/<arm>.jsonl.gz`); `bash benchmark/reproduce.sh --from-committed` unpacks them first and runs only missing jobs, while the default runs every job again.
 
 Downloads are pinned by SHA-256 in `data/raw/MANIFEST.json`. If an upstream archive changes, `validate_benchmark.py` reports the mismatch rather than silently using new data.
 
