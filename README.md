@@ -13,6 +13,9 @@ bar always says which one is on:
   run by one deterministic engine in the visitor's browser, in which Vantage predicts
   hardware faults, protects AI computation from radiation, and moves workloads between
   satellites. The sandbox can fly the real orbits of 24 Iridium or OneWeb satellites.
+- **Hands-on walkthrough** (`?walk=1`, or "Try it yourself" at the end of the guided
+  story): nine steps in the sandbox that the visitor does themselves, from breaking a
+  satellite to approving Vantage's decision and comparing the outcome.
 - **Replay**: a visitor's own telemetry file, played through the same detectors and
   decision engine. It stays in their browser.
 

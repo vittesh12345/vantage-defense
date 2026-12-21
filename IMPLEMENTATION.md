@@ -329,7 +329,7 @@ Measured (headless Chromium in a cloud container, software GL, 1440 x 900):
 | axe-core (WCAG 2 A and AA) on Replay with the sample loaded, and on the importer | no violations |
 | First contentful paint / largest contentful paint | homepage 0.3 s / 1.4 to 3.0 s (the hero globe); Mission Control 0.1 s / 0.8 to 1.1 s; Replay 0.1 s / 0.2 s |
 | Live sky with 16,182 objects (instanced, worker) | 8.3 ms per full SGP4 propagation in the worker; about 24 frames per second with software GL after the pixel ratio adapted to 0.75; no long tasks on the main thread in 5 s |
-| Every suite | 68 Node tests; acceptance 18 of 18, Live sky 11 of 11, Replay 9 of 9, design and usability 9 of 9 |
+| Every suite | 68 Node tests; acceptance 18 of 18, Live sky 11 of 11, Replay 9 of 9, design and usability 10 of 10 |
 
 Lighthouse's performance score cannot be read here for pages with a running WebGL scene
 (homepage, guided scenario, sandbox, orbit map): with software GL the main thread never goes
@@ -351,6 +351,29 @@ homepage card says "right now"), and:
 - on phones the speed buttons take their own row (600x and +1h overlapped at 390 px).
 
 Checked by L11 and U2; Lighthouse accessibility stays 100 on both pages.
+
+### After Phase 5: a hands-on walkthrough of the simulator
+
+The tour points at the screen; first-time visitors also need to *do* something.
+`mission-control/js/walkthrough.js` coaches them through the sandbox in nine steps:
+pick a satellite (the busiest one is suggested, read from the live state), read its
+channels, set Decisions to Operator approves, inject a failure, speed time up until
+Vantage notices, open the Vantage tab, approve (or read) its decision, run the
+comparison, and what to try next. Each step moves on only when the simulation shows it
+happened: a selection, the setting, an injection in the engine's user log, an incident
+opened by the detectors, an approval, a finished comparison. Nothing in it drives the
+engine, so nothing is staged.
+
+It explains what a scripted demo would hide: a flag Vantage dismissed because the
+readings settled, and a failure on a lightly loaded satellite that Vantage notices but
+correctly leaves alone because the chip stays under its limit. Reloading the scenario
+sends it back to "Break it"; leaving the sandbox hides it until you return.
+
+Entry points: the end of the guided story ("Try it yourself"), Help ("Start the
+walkthrough"), the homepage link under the hero, `?walk=1`, and a one-time offer the
+first time a visitor who has finished the screen tour opens the sandbox. Checked by U10.
+Found while building it: loading a scenario from a link (`?preset=`) left the previous
+preset's description under "Starting conditions"; it now follows the loaded preset.
 
 ### Done means, checked
 

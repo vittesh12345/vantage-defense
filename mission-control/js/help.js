@@ -56,6 +56,11 @@ export function helpHtml() {
       <h3 id="help-tour-h">Tour</h3>
       <p class="mc-note">Five short steps through the screen. About 30 seconds.</p>
       <button type="button" class="btn" id="help-tour">Take the tour</button>
+    </section>
+    <section class="help-sec" aria-labelledby="help-walk-h">
+      <h3 id="help-walk-h">Try it hands-on</h3>
+      <p class="mc-note">In the sandbox: break a satellite yourself, wait for Vantage to notice, approve its decision and compare the outcome. About three minutes.</p>
+      <button type="button" class="btn" id="help-walk">Start the walkthrough</button>
     </section>`;
 }
 
@@ -152,7 +157,7 @@ export function createTour({ getMode, onStart, onEnd }) {
 
   function maybeAutoStart() {
     const q = new URLSearchParams(location.search).get('tour');
-    if (q === '0') return;
+    if (q === '0' || new URLSearchParams(location.search).get('walk') === '1') return;
     if (q === '1' || (!navigator.webdriver && store.get(KEY_TOUR) !== 'done')) setTimeout(start, 900);
   }
 
