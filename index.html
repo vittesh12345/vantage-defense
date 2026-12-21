@@ -70,6 +70,8 @@
   .hero h1 .hl{display:block}
   .hero .lede{font-size:var(--text-lede);color:var(--fg-muted);max-width:46ch;margin:0 0 var(--spacing-32)}
   .hero .hero-note{margin-top:var(--spacing-20);font-family:var(--font-mono);font-size:13px;letter-spacing:.02em;line-height:1.6;color:var(--fg-faint);max-width:56ch}
+  .hero .hero-note a{color:var(--fg);text-decoration:underline;text-underline-offset:3px}
+  .hero .hero-note a:hover{color:var(--pv-live)}
   .btn-live{gap:10px}
   .btn-live i{width:8px;height:8px;border-radius:50%;background:var(--pv-live);box-shadow:0 0 0 4px color-mix(in srgb,var(--pv-live) 25%,transparent);animation:hs-pulse 2.4s ease-in-out infinite}
   @keyframes hs-pulse{50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--pv-live) 0%,transparent)}}
@@ -298,7 +300,7 @@
           <a href="mission-control/" class="btn btn-solid">Simulate a satellite failure →</a>
           <a href="mission-control/?mode=live" class="btn btn-live"><i aria-hidden="true"></i>See real satellites now</a>
         </div>
-        <p class="hero-note reveal">The globe shows real satellites from public orbital data. The guided scenario runs a simulated constellation. Both run in your browser.</p>
+        <p class="hero-note reveal">The globe shows real satellites from public orbital data. The guided scenario runs a simulated constellation. Both run in your browser. <a href="mission-control/?walk=1">Or break one yourself, step by step →</a></p>
       </div>
       <aside class="hero-live" id="hero-live" hidden aria-labelledby="hs-h">
         <div class="hl-top">

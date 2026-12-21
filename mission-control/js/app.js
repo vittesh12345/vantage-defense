@@ -23,6 +23,7 @@ import { createReplay } from './replay/replay.js';
 import { pv, legendHtml } from './provenance.js';
 import { installGlossary } from './glossary.js';
 import { applyMotion, helpHtml, createTour, setMotion } from './help.js';
+import { createWalkthrough } from './walkthrough.js';
 
 applyMotion();
 
@@ -158,6 +159,7 @@ function onVantageEvent(ev, sim) {
 /* ------------------------------------------------------------------ */
 function select(idx) {
   app.selected = idx;
+  app.selectN = (app.selectN || 0) + 1; // the walkthrough waits for a selection the visitor makes
   if ($('ly-follow').getAttribute('aria-pressed') === 'true') app.globe.follow(idx, 17);
   if (app.mode === 'sandbox' || !app.director.active) showTab('sat');
   $('inj-sat').value = String(idx);
@@ -231,6 +233,7 @@ function syncModeUi(mode) {
   $('mode-strip').innerHTML = MODE_STRIP[mode] ? MODE_STRIP[mode]() : '';
   const names = { live: 'Live sky', guided: 'Guided scenario', sandbox: 'Sandbox', replay: 'Replay' };
   document.title = `${names[mode]} · Mission Control · Vantage`;
+  if (app.walk) queueMicrotask(() => app.walk.tick());
 }
 
 let simReady = null;
@@ -281,8 +284,9 @@ async function switchMode(mode) {
     else { setMode('guided'); app.mode = 'guided'; }
   } else if (mode === 'sandbox') {
     if (app.director.active) endGuided('Sandbox: click any satellite, introduce a failure, change priorities or seed. Vantage responds from the live state.');
-    else if (!app.cmp || from === 'guided') loadScenario();
+    else if (!app.cmp || from === 'guided') await loadScenario();
     else setMode('sandbox');
+    app.walk.maybeOffer();
   }
   updateModeUrl(mode);
 }
@@ -360,6 +364,7 @@ async function loadScenario() {
   }
   orbitsNote();
   app.preset = $('sc-preset').value;
+  $('sc-desc').textContent = presetOf(app.preset).summary || '';
   app.seed = Math.max(1, Math.min(2147483647, Math.floor(+$('sc-seed').value || GUIDED.seed)));
   app.priorities = $('sc-prio').value;
   app.approval = $('sc-approval').value;
@@ -490,6 +495,10 @@ function storyAction(k) {
   if (k === 'exit' || k === 'sandbox') {
     endGuided('Sandbox: click any satellite, introduce a failure, change priorities or seed. Vantage responds from the live state.');
     showTab('sat');
+  } else if (k === 'try') {
+    endGuided();
+    updateModeUrl('sandbox');
+    app.walk.startNow();
   } else if (k === 'replay') {
     startGuided();
   } else if (k === 'reliability') {
@@ -593,7 +602,7 @@ function frame(now) {
   if (app.cmp) {
     app.globe.update(viewSim().S, globeView());
     app.globe.render();
-    if (now - lastUi > 220) { lastUi = now; updateAll(); }
+    if (now - lastUi > 220) { lastUi = now; updateAll(); app.walk.tick(); }
   }
   requestAnimationFrame(frame);
 }
@@ -645,7 +654,14 @@ function wire() {
   for (const b of document.querySelectorAll('.modebar [data-mode]')) b.addEventListener('click', () => switchMode(b.dataset.mode));
   $('btn-legend').addEventListener('click', openHelp);
   $('help-body').addEventListener('change', (e) => { if (e.target.id === 'help-motion') setMotion(e.target.checked); });
-  $('help-body').addEventListener('click', (e) => { if (e.target.id === 'help-tour') { $('legend-dlg').close(); app.tour.start(); } });
+  $('help-body').addEventListener('click', async (e) => {
+    if (e.target.id === 'help-tour') { $('legend-dlg').close(); app.tour.start(); }
+    if (e.target.id === 'help-walk') {
+      $('legend-dlg').close();
+      if (app.mode !== 'sandbox') { app.walkOfferHeld = true; await switchMode('sandbox'); app.walkOfferHeld = false; }
+      app.walk.start();
+    }
+  });
   for (const b of document.querySelectorAll('.mc-tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
   for (const b of document.querySelectorAll('.mc-worlds button')) {
     b.addEventListener('click', () => { app.world = b.dataset.world; syncWorldButtons(); app.ui.sig = ''; updateAll(true); });
@@ -743,10 +759,18 @@ async function boot() {
   let heldByTour = false;
   app.tour = createTour({
     getMode: () => app.mode || 'guided',
-    onStart: () => { if (app.mode !== 'live' && !app.paused) { heldByTour = true; setPaused(true); } },
+    onStart: () => {
+      if (app.walk && app.walk.open) app.walk.end(null);
+      if (app.mode !== 'live' && !app.paused) { heldByTour = true; setPaused(true); }
+    },
     onEnd: () => { if (heldByTour) { heldByTour = false; setPaused(false); } },
   });
   app.story = makeStory();
+  // a fresh, quiet constellation for the hands-on walkthrough
+  app.walk = createWalkthrough(app, {
+    loadFresh: async () => { $('sc-preset').value = 'quiet'; await loadScenario(); },
+    startTab: (t) => showTab(t),
+  });
   app.director = new Director(app);
   Object.assign(app, { select, showTab, setSpeed, setHold, startProjection, switchMode });
   app.liveView = createLive(app, {
@@ -770,14 +794,19 @@ async function boot() {
     return;
   }
   await ensureSim();
-  if (mode === 'sandbox' || (preset && preset !== 'guided') || params.has('sandbox')) {
+  const walk = params.get('walk') === '1';
+  if (mode === 'sandbox' || walk || (preset && preset !== 'guided') || params.has('sandbox')) {
     if (preset && PRESETS.some((p) => p.key === preset)) $('sc-preset').value = preset;
     if (seed > 0) $('sc-seed').value = String(Math.floor(seed));
     if (['iridium', 'oneweb'].includes(params.get('orbits'))) $('sc-orbits').value = params.get('orbits');
     await loadScenario();
-  } else {
-    startGuided();
+    if (walk) updateModeUrl('sandbox');
+    app.tour.maybeAutoStart();
+    // the tour comes first on a first visit; the hands-on offer waits for the next sandbox visit
+    if (walk || !app.tour.open) app.walk.maybeOffer();
+    return;
   }
+  startGuided();
   app.tour.maybeAutoStart();
 }
 

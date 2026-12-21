@@ -237,6 +237,44 @@ function textAudit() {
       await p.context().close();
       return `24 Iridium orbits at ${r.alt.toFixed(0)} km mean altitude; "${r.arch.split(' · ').pop()}"`;
     });
+
+    await check('U10', 'Hands-on walkthrough: each step waits for the visitor, through to a decision they approve', async () => {
+      const p = await fresh();
+      const step = () => p.evaluate(() => window.__mc.walk.step);
+      const until = async (id, ms = 30000) => waitFor(p, (x) => window.__mc.walk.step === x, id, ms, `walkthrough step ${id}`);
+      await p.goto(BASE + '/mission-control/?walk=1', { waitUntil: 'domcontentloaded' });
+      await until('pick');
+      must(await p.evaluate(() => window.__mc.preset) === 'quiet', 'starts on a quiet constellation');
+      // nothing moves on by itself: the pick step is still waiting after time passes
+      await sleep(1500);
+      must(await step() === 'pick', 'waits for a pick');
+      const busy = await p.evaluate(() => window.__mc.cmp.v.S.sats.reduce((a, b) => (b.tm.util > a.tm.util ? b : a)).idx);
+      must(new RegExp(`SAT-${String(busy + 1).padStart(2, '0')}`).test(await p.textContent('.coach-p')), 'suggests the busiest satellite');
+      await p.click(`#fleet [data-idx="${busy}"]`);
+      await until('read');
+      await p.click('.coach [data-w="next"]');
+      await until('operator');
+      await p.selectOption('#sc-approval', 'operator');
+      await until('inject');
+      await p.click('#inj-go');
+      await until('watch');
+      await p.click('.mc-speed.sim-only [data-speed="120"]');
+      await waitFor(p, () => !!document.querySelector('#pane-vantage [data-approve]'), null, 90000, 'a decision awaiting approval');
+      must(await step() === 'decide' && /Your call/.test(await p.textContent('.coach h2')), 'asks for the approval');
+      const audit = await p.evaluate(textAudit);
+      must(!audit.small.length && !audit.dashes.length, `card text: ${JSON.stringify(audit).slice(0, 160)}`);
+      await p.click('#pane-vantage .btn-primary[data-approve]');
+      await until('results', 15000);
+      await p.click('#tab-results');
+      await p.click('#pane-results [data-act="project"]');
+      await until('finish', 60000);
+      const approved = await p.evaluate(() => (window.__mc.cmp.v.S.userLog || []).filter((e) => e.kind === 'approve').length);
+      await p.screenshot({ path: path.join(OUT, 'U10-walkthrough.png') });
+      await p.click('.coach [data-w="end"]');
+      must(await p.evaluate(() => !document.querySelector('.coach') && localStorage.getItem('vantage-walk') === 'done'), 'ends and is remembered');
+      await p.context().close();
+      return `pick (busiest suggested), read, operator, inject, detection, ${approved} approval by the visitor, comparison, finish`;
+    });
   } finally {
     await browser.close();
     server.kill();

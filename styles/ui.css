@@ -91,3 +91,18 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 7px; border: 1px soli
 .tour-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .tour-actions .btn { min-height: 38px; }
 .tour-target { outline: 2px solid var(--pv-live) !important; outline-offset: 3px; }
+
+/* hands-on walkthrough: the tour card, with progress and a live status line */
+.coach { width: min(360px, calc(100vw - 24px)); }
+.coach[hidden] { display: none; }
+.coach-bar { display: flex; gap: 4px; margin-top: 10px; }
+.coach-bar:empty { display: none; }
+.coach-bar i { flex: 1; height: 3px; border-radius: 2px; background: var(--rule-strong); }
+.coach-bar i[data-on="1"] { background: var(--pv-live); }
+.coach h2:focus, .coach h2:focus-visible { outline: none; } /* focused only to move the reading point; not a control */
+.coach-p b { color: var(--fg); font-weight: 600; }
+.coach-status { margin: 10px 0 0 !important; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 4px; font-family: var(--font-mono); font-size: 13px !important; line-height: 1.45; color: var(--fg) !important; background: var(--bg-2, rgba(255,255,255,.03)); }
+.coach-status[hidden] { display: none; }
+.coach-actions { align-items: center; }
+.coach-actions[hidden] { display: none; }
+.coach-skip { margin-right: auto; min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--fg-muted); font: inherit; font-family: var(--font-sans); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

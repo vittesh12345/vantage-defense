@@ -254,7 +254,7 @@ export class Director {
           const c = r.vsRideOut;
           text = `One full orbit, measured. With Vantage: <b>${c.errorsDelivered.a.toFixed(0)}</b> corrupted results reached users against <b>${c.errorsDelivered.b.toFixed(0)}</b>; <b>${Math.round(c.dataLost.a)}</b> mission inputs lost against <b>${Math.round(c.dataLost.b)}</b>; ${c.trips.a} thermal trips against ${c.trips.b}. It cost <b>${Math.round(c.energyWh.a - c.energyWh.b)} Wh</b> more energy. Every figure is in the Results panel, with the conventional storm doctrine alongside.`;
           facts = [['Critical results', `${Math.round(c.critCompleted.a)} vs ${Math.round(c.critCompleted.b)}`], ['Downtime', `${c.downtimeMin.a.toFixed(0)} vs ${c.downtimeMin.b.toFixed(0)} min`], ['Lowest health', `${pct(c.healthMin.a, 2)} vs ${pct(c.healthMin.b, 2)}`]];
-          actions = [['sandbox', 'Explore the sandbox'], ['replay', 'Replay'], ['reliability', 'How it learns']];
+          actions = [['try', 'Try it yourself'], ['sandbox', 'Explore the sandbox'], ['replay', 'Replay'], ['reliability', 'How it learns']];
         }
         break;
       }
