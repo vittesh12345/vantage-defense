@@ -387,13 +387,33 @@ function resultsTable(arm) {
   for (const m of Object.keys(METRIC)) {
     const xs = codes.map((c) => A.vs[c][m]);
     const head = `<td>${METRIC[m][0]}${METRIC[m][1] ? ` <small>${METRIC[m][1]}</small>` : ''}</td>`;
-    if (xs.every((x) => x && x.baseline === 0 && x.vantage === 0)) { t += `<tr>${head}<td class="flat" colspan="${codes.length}">0 for every policy, so no comparison is possible${m === 'thermal_shutdowns' || m === 'over_temp_h' ? ' (no policy ran hot at the nominal radiator sizing; see the thermal-stress sensitivity)' : m === 'comm_wh' ? ' (no crosslinks in this arm)' : ''}</td></tr>`; continue; }
-    if (xs.every((x) => x && x.baseline == null && x.vantage == null)) { t += `<tr>${head}<td class="flat" colspan="${codes.length}">Not applicable in this arm${m === 'migration_success' ? ': no crosslinks, so no workload ever migrated' : ''}</td></tr>`; continue; }
+    if (xs.every((x) => x && x.baseline === 0 && x.vantage === 0)) { t += `<tr>${head}<td class="flat" colspan="${codes.length}">0 for every policy, so no comparison is possible${m === 'thermal_shutdowns' || m === 'over_temp_h' ? ' (no policy ran hot at the nominal radiator sizing; see the thermal-stress sensitivity)' : m === 'comm_wh' ? (arm === 'xlink' ? ' (crosslinks were available but never used)' : ' (no crosslinks in this arm)') : ''}</td></tr>`; continue; }
+    if (xs.every((x) => x && x.baseline == null && x.vantage == null)) { t += `<tr>${head}<td class="flat" colspan="${codes.length}">Not applicable in this arm${m === 'migration_success' ? (arm === 'xlink' ? ': crosslinks were available, but no policy, Vantage included, migrated a workload' : ': no crosslinks, so no workload ever migrated') : ''}</td></tr>`; continue; }
     t += `<tr>${head}${codes.map((c) => cell(A.vs[c][m], m)).join('')}</tr>`;
   }
   $('res-table').innerHTML = t + '</tbody>';
   const u = A.vs[codes[0]]._units;
   $('res-foot').innerHTML = `${num(A.runs)} runs in this arm across ${A.windows.length} periods, ${num(u)} paired units (period, satellite group, seed), ${num(A.satellite_hours_per_policy)} satellite-hours per policy. ${arm === 'xlink' ? '<b>Hypothetical:</b> treats 24 satellites of different operators as one fleet with crosslinks, which real satellites could not do. ' : ''}${arm === 'calib' ? '<b>Calibration periods</b> were used to tune baseline E and are not part of the headline. ' : ''}Undefined percentages (a baseline total of zero) are shown with the raw totals.`;
+}
+function faultTable() {
+  const S = RES.summary, rows = [];
+  for (const [arm, label] of ARMS) {
+    const sup = S.arms[arm] && S.arms[arm].supplementary; if (!sup || !['main', 'hw-agx', 'hw-fpga'].includes(arm)) continue;
+    for (const c of ['A', 'B', 'C', 'D', 'E', 'V']) {
+      const x = sup[c]; if (!x) continue;
+      const mh = x.mean_min_health_in_runs_with_latchup;
+      rows.push(`<tr><td>${esc(label)}</td><td><b class="sw" data-c="${c}"></b>${c} ${NAMES[c]}</td><td>${num(x.radiation_latchups - x.undetected_latchups)} of ${num(x.radiation_latchups)}</td><td>${num(x.radiation_weight_faults - x.undetected_weight_faults)} of ${num(x.radiation_weight_faults)}</td><td>${num(x.transient_sdc_caught)}</td><td>${num(x.transient_sdc_escaped)}</td><td>${mh == null ? 'n/a' : mh.toFixed(2)}</td></tr>`);
+    }
+  }
+  $('fault-table').innerHTML = '<thead><tr><th>Hardware</th><th>Policy</th><th>Latch-ups detected or cleared</th><th>Weight corruptions detected</th><th>Transient wrong outputs caught</th><th>Transient wrong outputs let through</th><th>Lowest modeled part health in runs with a latch-up</th></tr></thead><tbody>' + rows.join('') + '</tbody>';
+  const m = S.arms.main && S.arms.main.supplementary, nl = S.arms['sens-no-latch-weights'] && S.arms['sens-no-latch-weights'].supplementary;
+  if (!m || !m.V || !m.E || !m.B) return;
+  const items = [
+    `<li><b>Latch-ups are invisible to Vantage on these parts.</b> Its detector uses a fixed 12 W threshold, sized for the 380 W processor of the site's default simulation; the modeled micro latch-up draws 15% of maximum power (3.75 W on the Orin NX class). Vantage detected ${num(m.V.radiation_latchups - m.V.undetected_latchups)} of ${num(m.V.radiation_latchups)}; the tuned FDIR baseline E detected ${num(m.E.radiation_latchups - m.E.undetected_latchups)}. The engine was not changed after these results; a fix needs a new run.</li>`,
+    `<li><b>Vantage verifies less than the simplest baselines.</b> It let ${num(m.V.transient_sdc_escaped)} transient wrong outputs through, against ${num(m.B.transient_sdc_escaped)} for conventional FDIR (B) and ${num(m.E.transient_sdc_escaped)} for E. Most of its energy saving comes from this.</li>`,
+    `<li><b>Its large wins over A, B and D rest on one assumption:</b> that a radiation upset in stored model weights persists until the weights are reloaded. Vantage's known-answer test found all ${num(m.V.radiation_weight_faults)} such corruptions; A, B and D found none.${nl && nl.V && nl.B ? ` With that assumption switched off, Vantage let ${num(nl.V.transient_sdc_escaped)} wrong outputs through against ${num(nl.B.transient_sdc_escaped)} for B.` : ''} Whether weight corruption persists on real hardware needs a beam test.</li>`,
+  ];
+  $('findings').innerHTML = items.join('');
 }
 function worseList() {
   const S = RES.summary, items = [];
@@ -447,7 +467,7 @@ function namedTable() {
   if (RES.summary) {
     $('res-pick').innerHTML = ARMS.filter(([a]) => RES.summary.arms[a]).map(([a, l]) => `<button type="button" role="tab" data-arm="${a}" aria-selected="false">${l}</button>`).join('');
     $('res-pick').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) resultsTable(b.dataset.arm); });
-    resultsTable('main'); worseList(); sensTable();
+    resultsTable('main'); faultTable(); worseList(); sensTable();
   }
   namedTable();
   addEventListener('resize', () => { const sel = pick.querySelector('[aria-selected="true"]'); if (sel) showWindow(sel.dataset.id); });

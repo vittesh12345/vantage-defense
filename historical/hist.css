@@ -127,3 +127,6 @@
   .win-sel { display: grid; }
   .chart .plot { height: 110px; }
 }
+
+/* fault-type table: policy names read left to right */
+#fault-table th:nth-child(2), #fault-table td:nth-child(2) { text-align: left; }

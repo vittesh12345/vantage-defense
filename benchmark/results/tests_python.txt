@@ -1,0 +1,43 @@
+test_drivers_on_window_grid_and_equal_to_observations (test_pipeline.Alignment.test_drivers_on_window_grid_and_equal_to_observations) ... /home/user/vantage-defense/benchmark/tests/test_pipeline.py:55: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/user/vantage-defense/benchmark/data/processed/replay/S20031027.json' mode='r' encoding='utf-8'>
+  hdr = json.load(open(os.path.join(P, 'replay', 'S20031027.json')))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_trajectory_time_base (test_pipeline.Alignment.test_trajectory_time_base) ... /home/user/vantage-defense/benchmark/tests/test_pipeline.py:70: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/user/vantage-defense/benchmark/data/processed/replay/S20031027.json' mode='r' encoding='utf-8'>
+  hdr = json.load(open(os.path.join(P, 'replay', 'S20031027.json')))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_rules_and_split (test_pipeline.Events.test_rules_and_split) ... /home/user/vantage-defense/benchmark/tests/test_pipeline.py:114: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/user/vantage-defense/benchmark/data/processed/events.json' mode='r' encoding='utf-8'>
+  ev = json.load(open(os.path.join(P, 'events.json')))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_fill_values_are_missing_not_numbers (test_pipeline.Ingestion.test_fill_values_are_missing_not_numbers) ... ok
+test_known_values_halloween_2003 (test_pipeline.Ingestion.test_known_values_halloween_2003) ... ok
+test_manifest_records_every_file (test_pipeline.Ingestion.test_manifest_records_every_file) ... /home/user/vantage-defense/benchmark/tests/test_pipeline.py:40: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/user/vantage-defense/benchmark/data/raw/MANIFEST.json' mode='r' encoding='utf-8'>
+  man = json.load(open(os.path.join(ROOT, 'data', 'raw', 'MANIFEST.json')))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_tle_checksums (test_pipeline.Ingestion.test_tle_checksums) ... ok
+test_element_age_and_no_future_elements (test_pipeline.Orbits.test_element_age_and_no_future_elements) ... /home/user/vantage-defense/benchmark/tests/test_pipeline.py:85: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/user/vantage-defense/benchmark/data/processed/trajectories.json' mode='r' encoding='utf-8'>
+  cat = json.load(open(os.path.join(P, 'trajectories.json')))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_launch_and_decay_respected (test_pipeline.Orbits.test_launch_and_decay_respected) ... /home/user/vantage-defense/benchmark/tests/test_pipeline.py:103: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/user/vantage-defense/benchmark/data/processed/trajectories.json' mode='r' encoding='utf-8'>
+  for w in json.load(open(os.path.join(P, 'trajectories.json'))):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_regimes_and_counts (test_pipeline.Orbits.test_regimes_and_counts) ... /home/user/vantage-defense/benchmark/tests/test_pipeline.py:94: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/user/vantage-defense/benchmark/data/processed/trajectories.json' mode='r' encoding='utf-8'>
+  cat = json.load(open(os.path.join(P, 'trajectories.json')))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_validation_thresholds (test_pipeline.Orbits.test_validation_thresholds) ... /home/user/vantage-defense/benchmark/tests/test_pipeline.py:80: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/user/vantage-defense/benchmark/results/validation_orbits.json' mode='r' encoding='utf-8'>
+  v = json.load(open(os.path.join(ROOT, 'results', 'validation_orbits.json')))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_bootstrap_paired_and_clustered (test_pipeline.Statistics.test_bootstrap_paired_and_clustered) ... ok
+test_improvement_zero_denominator (test_pipeline.Statistics.test_improvement_zero_denominator) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.471s
+
+OK
+exit 0

@@ -72,6 +72,11 @@ def row(r):
         'inc_total': r['incidents']['total'], 'fp': r['incidents']['falsePositive'], 'decisions': r['incidents']['decisions'],
         'no_valid_action': r['incidents']['noValid'], 'actions_failed': r['incidents']['actionsFailed'],
         'crit3_arrived': s('crit3Arrived'), 'crit3_correct': s('crit3Correct'), 'runtime_ms': r['runtimeMs'],
+        # supplementary (not among the 16 headline metrics; reported so no outcome is hidden)
+        'undetected_latchups': r['undetected']['latchup'], 'undetected_weight_faults': r['undetected']['weights'],
+        'transient_sdc_escaped': s('sdcEscaped'), 'transient_sdc_caught': s('sdcCaught'),
+        'health_min': float(min(x['health'] for x in ps)), 'health_mean': float(np.mean([x['health'] for x in ps])),
+        'sats_health_below_50pct': int(sum(1 for x in ps if x['health'] < 0.5)),
     }
     for m, (a, b) in RATIO.items():
         d[m] = d[a] / d[b] if d[b] else np.nan
@@ -212,6 +217,15 @@ def main():
             A['per_unit'][code] = pu
         # raw per-policy totals for the arm
         A['raw'] = {c: {m: (None if np.isnan(agg(g, m)) else float(agg(g, m))) for m in METRICS} for c, g in d.groupby('code')}
+        A['supplementary'] = {c: {
+            'radiation_latchups': int(g.rad_latchups.sum()), 'undetected_latchups': int(g.undetected_latchups.sum()),
+            'radiation_weight_faults': int(g.rad_weight_faults.sum()), 'undetected_weight_faults': int(g.undetected_weight_faults.sum()),
+            'transient_sdc_escaped': float(g.transient_sdc_escaped.sum()), 'transient_sdc_caught': float(g.transient_sdc_caught.sum()),
+            'satellite_runs': int(g.n_sat.sum()), 'satellite_runs_health_below_50pct': int(g.sats_health_below_50pct.sum()),
+            'runs_with_latchup': int((g.rad_latchups > 0).sum()),
+            'mean_min_health_in_runs_with_latchup': (float(g[g.rad_latchups > 0].health_min.mean()) if (g.rad_latchups > 0).any() else None),
+            'mean_health': float((g.health_mean * g.n_sat).sum() / g.n_sat.sum()),
+        } for c, g in d.groupby('code')}
         summary['arms'][arm] = A
         print(arm, len(d), 'runs', flush=True)
     m = df[df.arm == 'main']

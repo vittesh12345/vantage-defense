@@ -1,146 +1,146 @@
 {
  "checks": {
   "completeness:main": {
-   "ok": false,
+   "ok": true,
    "planned": 6840,
-   "recorded": 1374,
-   "missing": 5466,
+   "recorded": 6840,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:calib": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:hw-agx": {
-   "ok": false,
+   "ok": true,
    "planned": 2340,
-   "recorded": 0,
-   "missing": 2340,
+   "recorded": 2340,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:hw-fpga": {
-   "ok": false,
+   "ok": true,
    "planned": 2340,
-   "recorded": 0,
-   "missing": 2340,
+   "recorded": 2340,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:xlink": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-sigma-x0.1": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-sigma-x10": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-gcr-10": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-gcr-1000": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-cutoff-0": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-cutoff-4": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-ap8min": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-latency-30min": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-agent-5W": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-hidden-gap": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-thermal-stress": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-no-latch-weights": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
   "completeness:sens-weights-x10": {
-   "ok": false,
+   "ok": true,
    "planned": 240,
-   "recorded": 0,
-   "missing": 240,
+   "recorded": 240,
+   "missing": 0,
    "duplicated": 0,
    "unplanned": 0
   },
@@ -150,7 +150,7 @@
   },
   "crn": {
    "ok": true,
-   "unit_sets": 234,
+   "unit_sets": 2520,
    "violations": 0
   },
   "split": {
@@ -171,13 +171,13 @@
   },
   "sanity": {
    "ok": true,
-   "runs": 1374,
+   "runs": 15120,
    "violating_runs": 0,
    "examples": []
   },
   "determinism": {
    "ok": true,
-   "rerun": 3,
+   "rerun": 12,
    "mismatched": []
   },
   "driver_gaps": {
@@ -192,5 +192,5 @@
    "missing_downloads": 0
   }
  },
- "passed": false
+ "passed": true
 }

@@ -1,0 +1,487 @@
+
+== Engine, SGP4, snapshots, pipeline, importer, replay
+TAP version 13
+# Subtest: data/live: the manifest is valid and names every part
+ok 1 - data/live: the manifest is valid and names every part
+  ---
+  duration_ms: 1.462055
+  type: 'test'
+  ...
+# Subtest: data/live: every snapshot file passes its schema
+ok 2 - data/live: every snapshot file passes its schema
+  ---
+  duration_ms: 73.961149
+  type: 'test'
+  ...
+# Subtest: data/live: parts agree with the manifest
+ok 3 - data/live: parts agree with the manifest
+  ---
+  duration_ms: 89.887555
+  type: 'test'
+  ...
+# Subtest: pipeline: recorded responses become a valid snapshot
+ok 4 - pipeline: recorded responses become a valid snapshot
+  ---
+  duration_ms: 441.274236
+  type: 'test'
+  ...
+# Subtest: pipeline: parts are fetched on their cadence, not every run
+ok 5 - pipeline: parts are fetched on their cadence, not every run
+  ---
+  duration_ms: 408.394734
+  type: 'test'
+  ...
+# Subtest: pipeline: a failed or invalid fetch keeps the last good copy and says why
+ok 6 - pipeline: a failed or invalid fetch keeps the last good copy and says why
+  ---
+  duration_ms: 531.146159
+  type: 'test'
+  ...
+# Subtest: pipeline: a first run with no network writes an honest empty manifest
+ok 7 - pipeline: a first run with no network writes an honest empty manifest
+  ---
+  duration_ms: 1.204371
+  type: 'test'
+  ...
+# Subtest: NOAA parsers accept both layouts SWPC serves
+ok 8 - NOAA parsers accept both layouts SWPC serves
+  ---
+  duration_ms: 0.387928
+  type: 'test'
+  ...
+# Subtest: the degrading heat path is found, and a thermal incident confirmed, long before the trip in the file
+ok 9 - the degrading heat path is found, and a thermal incident confirmed, long before the trip in the file
+  ---
+  duration_ms: 225.131749
+  type: 'test'
+  ...
+# Subtest: every decision is a recommendation: nothing is executed in a replay
+ok 10 - every decision is a recommendation: nothing is executed in a replay
+  ---
+  duration_ms: 127.921382
+  type: 'test'
+  ...
+# Subtest: a gap in the file is shown as no data, with the detectors paused
+ok 11 - a gap in the file is shown as no data, with the detectors paused
+  ---
+  duration_ms: 83.604327
+  type: 'test'
+  ...
+# Subtest: without the radiator temperature the thermal detector does not run
+ok 12 - without the radiator temperature the thermal detector does not run
+  ---
+  duration_ms: 67.852858
+  type: 'test'
+  ...
+# Subtest: the same file, profiles and seed give the same replay, chunked or not
+ok 13 - the same file, profiles and seed give the same replay, chunked or not
+  ---
+  duration_ms: 174.150261
+  type: 'test'
+  ...
+# Subtest: seed: three planes of eight real iridium orbits
+ok 14 - seed: three planes of eight real iridium orbits
+  ---
+  duration_ms: 14.881149
+  type: 'test'
+  ...
+# Subtest: seed: three planes of eight real oneweb orbits
+ok 15 - seed: three planes of eight real oneweb orbits
+  ---
+  duration_ms: 41.993603
+  type: 'test'
+  ...
+# Subtest: seed: the simulator puts each satellite where SGP4 does at the epoch, and close for an hour
+ok 16 - seed: the simulator puts each satellite where SGP4 does at the epoch, and close for an hour
+  ---
+  duration_ms: 466.663581
+  type: 'test'
+  ...
+# Subtest: seed: without orbits the default run is unchanged, and seeded runs reproduce
+ok 17 - seed: without orbits the default run is unchanged, and seeded runs reproduce
+  ---
+  duration_ms: 132.057142
+  type: 'test'
+  ...
+# Subtest: SGP4 matches every Vallado reference vector to 1 m and 1 mm/s
+ok 18 - SGP4 matches every Vallado reference vector to 1 m and 1 mm/s
+  ---
+  duration_ms: 21.580104
+  type: 'test'
+  ...
+# Subtest: OMM and TLE forms of the same element set agree
+ok 19 - OMM and TLE forms of the same element set agree
+  ---
+  duration_ms: 0.537794
+  type: 'test'
+  ...
+# Subtest: the browser pipeline matches an independent SGP4 (python-sgp4) on the committed snapshot
+ok 20 - the browser pipeline matches an independent SGP4 (python-sgp4) on the committed snapshot
+  ---
+  duration_ms: 2.102329
+  type: 'test'
+  ...
+# Subtest: element age, error estimate and footprint
+ok 21 - element age, error estimate and footprint
+  ---
+  duration_ms: 0.272319
+  type: 'test'
+  ...
+# Subtest: same seed and inputs give an identical run
+ok 22 - same seed and inputs give an identical run
+  ---
+  duration_ms: 450.661211
+  type: 'test'
+  ...
+# Subtest: a different seed gives a different run
+ok 23 - a different seed gives a different run
+  ---
+  duration_ms: 161.434535
+  type: 'test'
+  ...
+# Subtest: user injections are logged and replay exactly
+ok 24 - user injections are logged and replay exactly
+  ---
+  duration_ms: 219.537276
+  type: 'test'
+  ...
+# Subtest: a cloned simulation continues identically
+ok 25 - a cloned simulation continues identically
+  ---
+  duration_ms: 286.957858
+  type: 'test'
+  ...
+# Subtest: orbital period at 650 km matches Kepler
+ok 26 - orbital period at 650 km matches Kepler
+  ---
+  duration_ms: 0.432671
+  type: 'test'
+  ...
+# Subtest: radiation: the South Atlantic Anomaly and a solar particle event raise flux where they should
+ok 27 - radiation: the South Atlantic Anomaly and a solar particle event raise flux where they should
+  ---
+  duration_ms: 0.402612
+  type: 'test'
+  ...
+# Subtest: physics: a degraded heat path runs hotter under the same load, and stays inside its limits
+ok 28 - physics: a degraded heat path runs hotter under the same load, and stays inside its limits
+  ---
+  duration_ms: 223.267737
+  type: 'test'
+  ...
+# Subtest: heat-path trend: a path that keeps degrading is measured, healthy paths are not
+ok 29 - heat-path trend: a path that keeps degrading is measured, healthy paths are not
+  ---
+  duration_ms: 1339.357738
+  type: 'test'
+  ...
+# Subtest: heat-path trend: a fault that appears all at once is a step, not growth
+ok 30 - heat-path trend: a fault that appears all at once is a step, not growth
+  ---
+  duration_ms: 596.913321
+  type: 'test'
+  ...
+# Subtest: a forecast that carries the growth keeps a degrading satellite under its limit
+ok 31 - a forecast that carries the growth keeps a degrading satellite under its limit
+  ---
+  duration_ms: 557.050367
+  type: 'test'
+  ...
+# Subtest: guided scenario: Vantage detects, decides, migrates and recovers, in that order
+ok 32 - guided scenario: Vantage detects, decides, migrates and recovers, in that order
+  ---
+  duration_ms: 218.98751
+  type: 'test'
+  ...
+# Subtest: without Vantage the same scenario ends worse (ride-out trips the processor)
+ok 33 - without Vantage the same scenario ends worse (ride-out trips the processor)
+  ---
+  duration_ms: 913.088696
+  type: 'test'
+  ...
+# Subtest: changing priorities changes the decision
+ok 34 - changing priorities changes the decision
+  ---
+  duration_ms: 243.361609
+  type: 'test'
+  ...
+# Subtest: no valid action: Vantage says so, holds the satellite safe and escalates
+ok 35 - no valid action: Vantage says so, holds the satellite safe and escalates
+  ---
+  duration_ms: 374.929621
+  type: 'test'
+  ...
+# Subtest: every preset runs an hour without errors or limit-breaking states
+ok 36 - every preset runs an hour without errors or limit-breaking states
+  ---
+  duration_ms: 2760.155376
+  type: 'test'
+  ...
+# Subtest: every mission input is accounted for: delivered, still queued, or lost
+ok 37 - every mission input is accounted for: delivered, still queued, or lost
+  ---
+  duration_ms: 1885.169115
+  type: 'test'
+  ...
+# Subtest: an unplanned pile-up of failures is handled without crashing
+ok 38 - an unplanned pile-up of failures is handled without crashing
+  ---
+  duration_ms: 260.479026
+  type: 'test'
+  ...
+# Subtest: incident records: schema, similarity, action statistics, browser store
+ok 39 - incident records: schema, similarity, action statistics, browser store
+  ---
+  duration_ms: 155.715506
+  type: 'test'
+  ...
+# Subtest: browser store: tabs never overwrite each other, the cap holds, a refused write is reported
+ok 40 - browser store: tabs never overwrite each other, the cap holds, a refused write is reported
+  ---
+  duration_ms: 226.03299
+  type: 'test'
+  ...
+# Subtest: browser store: the storage notice stays until every refused record is saved
+ok 41 - browser store: the storage notice stays until every refused record is saved
+  ---
+  duration_ms: 0.592332
+  type: 'test'
+  ...
+# Subtest: approval: a plan made before the state changed is planned again, not executed stale
+ok 42 - approval: a plan made before the state changed is planned again, not executed stale
+  ---
+  duration_ms: 311.785519
+  type: 'test'
+  ...
+# Subtest: records follow what was executed: an operator override sets the scope, prediction and lessons
+ok 43 - records follow what was executed: an operator override sets the scope, prediction and lessons
+  ---
+  duration_ms: 238.088285
+  type: 'test'
+  ...
+# Subtest: calibration: a forecast is observed over its own satellites and horizon
+ok 44 - calibration: a forecast is observed over its own satellites and horizon
+  ---
+  duration_ms: 186.332457
+  type: 'test'
+  ...
+# Subtest: calibration: an overtaken window still counts once its event has failed
+ok 45 - calibration: an overtaken window still counts once its event has failed
+  ---
+  duration_ms: 249.529489
+  type: 'test'
+  ...
+# Subtest: calibration: the scored event is the one pHeld forecasts
+ok 46 - calibration: the scored event is the one pHeld forecasts
+  ---
+  duration_ms: 0.31594
+  type: 'test'
+  ...
+# Subtest: a crash loses only an attempt in flight, never an input still waiting
+ok 47 - a crash loses only an attempt in flight, never an input still waiting
+  ---
+  duration_ms: 0.126268
+  type: 'test'
+  ...
+# Subtest: a thermal trip and safe mode in the same step lose one attempt, not two
+ok 48 - a thermal trip and safe mode in the same step lose one attempt, not two
+  ---
+  duration_ms: 45.750627
+  type: 'test'
+  ...
+# Subtest: operator decisions and setting changes are logged with their time
+ok 49 - operator decisions and setting changes are logged with their time
+  ---
+  duration_ms: 93.194754
+  type: 'test'
+  ...
+# Subtest: routes avoid a failed crosslink terminal before the link graph is rebuilt
+ok 50 - routes avoid a failed crosslink terminal before the link graph is rebuilt
+  ---
+  duration_ms: 47.002082
+  type: 'test'
+  ...
+# Subtest: a forecast keeps a moving workload on its sender until its transfer completes
+ok 51 - a forecast keeps a moving workload on its sender until its transfer completes
+  ---
+  duration_ms: 89.787985
+  type: 'test'
+  ...
+# Subtest: learning: sufficient statistics add up, and the posterior recovers the hidden truth
+ok 52 - learning: sufficient statistics add up, and the posterior recovers the hidden truth
+  ---
+  duration_ms: 6.626167
+  type: 'test'
+  ...
+# Subtest: the learning experiment shows history reducing corrupted critical results
+ok 53 - the learning experiment shows history reducing corrupted critical results
+  ---
+  duration_ms: 0.912702
+  type: 'test'
+  ...
+# Subtest: passes: ISS over Wallops match a 1-second brute-force search with python-sgp4
+ok 54 - passes: ISS over Wallops match a 1-second brute-force search with python-sgp4
+  ---
+  duration_ms: 26.353538
+  type: 'test'
+  ...
+# Subtest: passes: a 51.6 degree orbit never rises 10 degrees over Svalbard
+ok 55 - passes: a 51.6 degree orbit never rises 10 degrees over Svalbard
+  ---
+  duration_ms: 11.915787
+  type: 'test'
+  ...
+# Subtest: look angles: straight overhead is 90 degrees
+ok 56 - look angles: straight overhead is 90 degrees
+  ---
+  duration_ms: 0.302086
+  type: 'test'
+  ...
+# Subtest: Sun: declination near the December solstice, shadow on the night side only
+ok 57 - Sun: declination near the December solstice, shadow on the night side only
+  ---
+  duration_ms: 0.578612
+  type: 'test'
+  ...
+# Subtest: space weather: NOAA scales and the mapping into the radiation model
+ok 58 - space weather: NOAA scales and the mapping into the radiation model
+  ---
+  duration_ms: 1.285908
+  type: 'test'
+  ...
+# Subtest: catalog: search by NORAD ID, name and word, and the primary group
+ok 59 - catalog: search by NORAD ID, name and word, and the primary group
+  ---
+  duration_ms: 0.604367
+  type: 'test'
+  ...
+# Subtest: catalog: snapshot status flags age and failed parts
+ok 60 - catalog: snapshot status flags age and failed parts
+  ---
+  duration_ms: 0.738013
+  type: 'test'
+  ...
+# Subtest: SGP4 in the worker path: every object in the snapshot fixture propagates near its epoch
+ok 61 - SGP4 in the worker path: every object in the snapshot fixture propagates near its epoch
+  ---
+  duration_ms: 276.017469
+  type: 'test'
+  ...
+# Subtest: CSV: quotes, doubled quotes, CRLF, comments, separators and line numbers
+ok 62 - CSV: quotes, doubled quotes, CRLF, comments, separators and line numbers
+  ---
+  duration_ms: 3.150879
+  type: 'test'
+  ...
+# Subtest: the template maps every channel by name and imports without a problem
+ok 63 - the template maps every channel by name and imports without a problem
+  ---
+  duration_ms: 9.816045
+  type: 'test'
+  ...
+# Subtest: a wrong unit is reported per row with the line, the column, and a fix that names the unit
+ok 64 - a wrong unit is reported per row with the line, the column, and a fix that names the unit
+  ---
+  duration_ms: 21.632472
+  type: 'test'
+  ...
+# Subtest: missing required columns, bad enums, non-numbers and skipping bad rows
+ok 65 - missing required columns, bad enums, non-numbers and skipping bad rows
+  ---
+  duration_ms: 0.929882
+  type: 'test'
+  ...
+# Subtest: an exported dataset reads back to the same numbers
+ok 66 - an exported dataset reads back to the same numbers
+  ---
+  duration_ms: 27.425582
+  type: 'test'
+  ...
+# Subtest: detectors run only on the channels they read
+ok 67 - detectors run only on the channels they read
+  ---
+  duration_ms: 0.410366
+  type: 'test'
+  ...
+# Subtest: the committed sample is the generator output (seeded, reproducible) and says it is synthetic
+ok 68 - the committed sample is the generator output (seeded, reproducible) and says it is synthetic
+  ---
+  duration_ms: 164.216597
+  type: 'test'
+  ...
+1..68
+# tests 68
+# suites 0
+# pass 68
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13114.43442
+
+== Guided scenario and sandbox
+PASS  1    Understand what Vantage does                                           "Keep satellites healthy. Keep their computing right."; button at y=606px
+PASS  2    Launch a working constellation simulation                              running 3.9 s after the click; T+55 s
+PASS  3    Select a satellite                                                     inspector shows SAT-09
+PASS  4    Inspect changing telemetry                                             6 live charts; readouts changed between T+125 and T+200 s
+PASS  5    Introduce a hardware or software failure                               latch-up injected on SAT-03 at T+720 s (hidden from Vantage's policy)
+PASS  5.5  Vantage diagnoses and recovers the injected failure                    latch-up found from the power residual, cleared by power-cycle, resolved in 0.8 min
+PASS  6    Observe consequences propagate                                         flux → verification at T+345s → utilization 47%→84%, power 213→328 W, junction 74.1→77.2 °C
+PASS  7    See Vantage diagnose the problem                                       Identified junction-to-radiator resistance 0.264 K/W, 3.1x the 0.085 K/W datasheet value: the heat path is degraded.
+PASS  8    Compare multiple recovery strategies                                   7 options, 2 valid
+PASS  9    Understand why a strategy was selected                                 Transfer the workload to SAT-16: highest utility among valid options (79.0).
+PASS  10   Observe workload migration                                             W01 checkpoint moved SAT-01 → SAT-16 over 2 hop(s), 3 link drop(s)
+PASS  11   Compare outcomes with and without Vantage                              corrupted critical results 0.0 vs 4.0 (ride out) vs 0.0 (payload off); thermal trips 0 vs 1
+PASS  12   Inspect a recorded incident                                            2 incidents recorded during this visit, each with conditions, options, action, outcome and lessons
+PASS  13   Accumulated incident data is applied to the decision                   Incident history applied for Vendor A hardware (87 incidents): upset rate 1.57x datasheet.
+PASS  13.5 Understand how accumulated incident data improves decisions            What the record buys: 17% fewer corrupted results reach users across all workloads, and 5% fewer on critical workloads alone, because the history says Vendor A upsets more often than its datasheet, so the radiation guard raises verification at lower radiation levels
+PASS  14   Understand why the platform is hard to replicate (homepage)            record figure 1.57x (read from data/reliability-posterior.json)
+PASS  14.5 Understand why the platform is harder to replicate (reliability page)  In this simulation, 142 recorded incidents taught Vantage that Vendor A's accelerator upsets 1.57x as often in orbit as its ground test says and recov
+PASS  15   Understand expansion to orbital data centers                           From a constellation to data centers in orbit.; 1 running today, 2 labelled future capability
+
+18 of 18 checks passed. Screenshots: /home/user/vantage-defense/tests/out
+
+== Live sky (fixed snapshot)
+PASS  L1   Live sky opens with real satellites drawn, fast                                 1018 objects with positions 1122 ms after navigation start (DOMContentLoaded 265 ms; software GL)
+PASS  L2   The mode is obvious and says what is real                                       ● Live data Live sky. Real satellites from public orbital elements and real space weather. Read-only monitoring: Vantage
+PASS  L3   Search by NORAD ID with the keyboard, and see the ISS where SGP4 puts it        ISS at -33.1911, 50.0727 vs python-sgp4 -33.1911, 50.0727 (tolerance 0.001°)
+PASS  L4   Element age is visible and old data is flagged                                  2026-12-20 13:04 UTC 6.0 h ago; 5 days later: "Stale snapshot. The newest elements were fetched 5.0 days ag" and "Old elements. Epoch 5.4 days ago; the position may be off by"
+PASS  L5   Real space weather appears with its source and time                             Solar protons (pfu) 0.23 quiet · at 21:40 UTC ● Live data; Geomagnetic Kp 1.33 quiet · 64 min ago ● Live data
+PASS  L6   Space weather inputs change the radiation model                                 live inputs: peak index 36.0; S4 what-if: 160.6; radiation layer on
+PASS  L7   Every value carries a provenance badge                                          23 value rows, each badged; legend explains Live data, Model, Simulated, Imported
+PASS  L8   Next passes over the ground sites                                               Svalbard none in 24 h; Fairbanks none in 24 h; Punta Arenas 20:16 20° 5 min
+PASS  L9   16,000+ objects: propagation off the main thread                                16182 objects; worker 9.1 ms per full propagation; 88 frames in 5 s with software GL (pixel ratio adapted to 0.75); 74 long tasks, max 78 ms
+PASS  L10  Switch to the guided scenario and back                                          guided runs on the simulator, labelled Simulated; Live sky resumes with its selection
+PASS  L11  Real time is explained, and the view can be sped up from the globe or the link  note at real time; one click gives 600x (670 s of orbit per second); closes for the session; ?rate=600 opens at 600x, labelled
+
+11 of 11 checks passed. Screenshots: /home/user/vantage-defense/tests/out
+
+== Replay (synthetic sample)
+PASS  R1   Empty state: what Replay is, how to start, and that the file stays in the browser                                hero, sample, template, privacy line
+PASS  R2   A unit problem is reported with its row, its column, and the fix                                                 Row 492, column "die_temp": Processor junction temperature 150.1 °C is outside -60 to 150 °C. 162 rows, first 492, 498, 
+PASS  R3   Following the message (unit to °F) clears every problem and replays the file                                     replay of 54 min built; first reading 37.6 °C
+PASS  R4   Replayed through the detectors: degradation found, incident confirmed and a recommendation made before the trip  confirmed 25 min before the trip in the file; 0 actions executed
+PASS  R5   Scrubbing moves every view: values, status and findings follow the cursor                                        Tj 37.6 °C -> 86.9 °C; heat path 0.440 K/W, 5.2x datasheet; next finding at 14.6 min
+PASS  R6   Every value has a badge, and nothing in Replay is called real or executed                                        6 charts badged (imported, model)
+PASS  R7   Stays in this browser: survives a reload, exports to JSON that imports again, and deletes                        reload restored it; export of 325 SAT-A rows re-imports; delete clears it
+PASS  R8   Keyboard: 4 opens Replay, Space plays, arrows move between satellites                                            played to 72 s; arrow moved to satellite 2
+PASS  R9   Phone and tablet: no sideways scrolling, nothing below 13px                                                      phone, tablet clean
+
+9 of 9 checks passed. Screenshots: /home/user/vantage-defense/tests/out
+
+== Design and usability
+PASS  U1   No text below 13px and no em dashes, on every page                                         10 pages: every visible text node at 13px or more, no em dashes
+PASS  U2   The homepage opens on real satellites, with their source                                   globe with 1018 real objects 582 ms after navigation; card: ISS (ZARYA), 21.8° S, 26.6° W · 428 km · 7.65 km/s
+PASS  U3   A first-time visitor gets a skippable tour                                                 "Four ways to look" (1 of 5), then "Find any real satellite"; Skip ends it and it does not return
+PASS  U4   Keyboard only: modes, help, fleet, selection                                               arrows and Enter select SAT-10 ("SAT-10, vendor B, nominal, 28° 40%, simulated"); ? opens help; 1 and 2 switch modes
+PASS  U5   Reduced motion: from the system, and as a choice in Help                                   system setting honoured (reduce); unticking in Help restores motion and is remembered
+PASS  U6   Tablet layout: nothing overlaps or overflows                                               820x1180: home, guided and Live sky fit the width, and the globe has its own block
+PASS  U7   Phone layout: nothing overlaps or overflows                                                390x844: home, guided and Live sky fit the width, and the globe has its own block
+PASS  U8   Simulated modes badge every section as Simulated                                           strip, fleet, story and inspector badged Simulated; glossary: ABFT, DMR, TMR, flux index
+PASS  U9   Sandbox on real orbits: only the orbits are real, and it says so                           24 Iridium orbits at 773 km mean altitude; "on the orbit of IRIDIUM 112 (NORAD 41925), from its public elements"
+PASS  U10  Hands-on walkthrough: each step waits for the visitor, through to a decision they approve  pick (busiest suggested), read, operator, inject, detection, 1 approval by the visitor, comparison, finish
+
+10 of 10 checks passed. Screenshots: /home/user/vantage-defense/tests/out
+
+All suites passed.
+exit 0

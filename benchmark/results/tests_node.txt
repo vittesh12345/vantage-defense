@@ -1,0 +1,71 @@
+TAP version 13
+# Subtest: determinism: the same job gives the same result
+ok 1 - determinism: the same job gives the same result
+  ---
+  duration_ms: 3764.372045
+  type: 'test'
+  ...
+# Subtest: common random numbers: the radiation fault schedule does not depend on the policy
+ok 2 - common random numbers: the radiation fault schedule does not depend on the policy
+  ---
+  duration_ms: 7013.719241
+  type: 'test'
+  ...
+# Subtest: no leakage: changing recorded space weather after time t1 cannot change anything before t1
+ok 3 - no leakage: changing recorded space weather after time t1 cannot change anything before t1
+  ---
+  duration_ms: 9385.770239
+  type: 'test'
+  ...
+# Subtest: persistence forecast: flux asked for a future instant uses drivers frozen at the last observation
+ok 4 - persistence forecast: flux asked for a future instant uses drivers frozen at the last observation
+  ---
+  duration_ms: 0.382903
+  type: 'test'
+  ...
+# Subtest: radiation model: geomagnetic shielding, Earth shadow and spectrum interpolation
+ok 5 - radiation model: geomagnetic shielding, Earth shadow and spectrum interpolation
+  ---
+  duration_ms: 0.273457
+  type: 'test'
+  ...
+# Subtest: hermite interpolation reproduces the propagated samples exactly at sample times
+ok 6 - hermite interpolation reproduces the propagated samples exactly at sample times
+  ---
+  duration_ms: 5.788902
+  type: 'test'
+  ...
+# Subtest: hardware profiles: radiator sized for a 20 degC plate, provenance for every key parameter
+ok 7 - hardware profiles: radiator sized for a 20 degC plate, provenance for every key parameter
+  ---
+  duration_ms: 0.249582
+  type: 'test'
+  ...
+# Subtest: inert by default: a run without cfg.track is unaffected by the replay hooks
+ok 8 - inert by default: a run without cfg.track is unaffected by the replay hooks
+  ---
+  duration_ms: 100.462385
+  type: 'test'
+  ...
+# Subtest: conventional alert follows the observed GOES episode, never before it
+ok 9 - conventional alert follows the observed GOES episode, never before it
+  ---
+  duration_ms: 2033.139819
+  type: 'test'
+  ...
+# Subtest: browser core: the page worker setup (24-satellite subset, re-indexed slots) reproduces the node runner byte for byte
+ok 10 - browser core: the page worker setup (24-satellite subset, re-indexed slots) reproduces the node runner byte for byte
+  ---
+  duration_ms: 11707.895098
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 34116.52412
+exit 0

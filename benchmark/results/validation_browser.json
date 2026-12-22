@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "window": "S20031027",
+   "seed": 1,
+   "baseline": "E",
+   "reproduced": true,
+   "seconds": 9.738,
+   "message": "Reproduced. Both runs match the benchmark's recorded runs for this period, satellite group and seed (delivered outputs, wrong outputs, downtime, energy and incident count)."
+  },
+  {
+   "window": "S20031027",
+   "seed": 2,
+   "baseline": "B",
+   "reproduced": true,
+   "seconds": 9.648,
+   "message": "Reproduced. Both runs match the benchmark's recorded runs for this period, satellite group and seed (delivered outputs, wrong outputs, downtime, energy and incident count)."
+  },
+  {
+   "window": "S20011103",
+   "seed": 3,
+   "baseline": "D",
+   "reproduced": true,
+   "seconds": 10.143,
+   "message": "Reproduced. Both runs match the benchmark's recorded runs for this period, satellite group and seed (delivered outputs, wrong outputs, downtime, energy and incident count)."
+  },
+  {
+   "window": "Q20031010",
+   "seed": 4,
+   "baseline": "E",
+   "reproduced": true,
+   "seconds": 6.778,
+   "message": "Reproduced. Both runs match the benchmark's recorded runs for this period, satellite group and seed (delivered outputs, wrong outputs, downtime, energy and incident count)."
+  },
+  {
+   "window": "Q20020404",
+   "seed": 5,
+   "baseline": "C",
+   "reproduced": true,
+   "seconds": 7.028,
+   "message": "Reproduced. Both runs match the benchmark's recorded runs for this period, satellite group and seed (delivered outputs, wrong outputs, downtime, energy and incident count)."
+  },
+  {
+   "window": "S20011103",
+   "seed": 6,
+   "baseline": "A",
+   "reproduced": true,
+   "seconds": 10.592,
+   "message": "Reproduced. Both runs match the benchmark's recorded runs for this period, satellite group and seed (delivered outputs, wrong outputs, downtime, energy and incident count)."
+  }
+ ],
+ "passed": true,
+ "browser": "chromium 158.0.8127.88",
+ "page_errors": []
+}

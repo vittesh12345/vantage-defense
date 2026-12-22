@@ -165,6 +165,25 @@ def main():
     for c, g in m.groupby('code'):
         det, und, rec = int(g.ttd_n.sum()), int(g.undetected_faults.sum()), int(g.ttr_n.sum() - g.thermal_shutdowns.sum())
         L.append(f'| {c} {NAMES[c]} | {det + und:,} | {det:,} | {und:,} | {rec:,} |')
+
+    L.append('\nSupplementary, by fault type (not among the 16 requested metrics; shown so no outcome is hidden). '
+             'A micro latch-up is modeled as extra current that wears the part (the modeled health index falls) until a power cycle clears it; '
+             'it does not stop the payload, so it does not show up as downtime. Transient upsets are single wrong outputs that '
+             'verification either catches or lets through. C clears most latch-ups without detecting them, because it powers the payload down during alerts.\n')
+    hdr = '| Arm | Policy | Latch-ups detected or cleared | Weight corruptions detected | Transient wrong outputs caught | Transient wrong outputs let through | Satellite runs ending below 50% modeled health | Lowest modeled health in runs with a latch-up (mean) |'
+    L.append(hdr)
+    L.append('|---|---|---|---|---|---|---|---|')
+    for arm in ('main', 'hw-agx', 'hw-fpga'):
+        sup = S['arms'].get(arm, {}).get('supplementary', {})
+        for c in ['A', 'B', 'C', 'D', 'E', 'V']:
+            if c not in sup:
+                continue
+            x = sup[c]
+            mh = x['mean_min_health_in_runs_with_latchup']
+            L.append(f"| {arm} | {c} {NAMES[c]} | {x['radiation_latchups'] - x['undetected_latchups']:,} of {x['radiation_latchups']:,} | "
+                     f"{x['radiation_weight_faults'] - x['undetected_weight_faults']:,} of {x['radiation_weight_faults']:,} | "
+                     f"{x['transient_sdc_caught']:,.0f} | {x['transient_sdc_escaped']:,.0f} | "
+                     f"{x['satellite_runs_health_below_50pct']:,} of {x['satellite_runs']:,} | {'n/a' if mh is None else f'{mh:.2f}'} |")
     L.append('\n## 3. Storms and quiet periods separately (main arm)\n')
     for kind in ('storm', 'quiet'):
         bk = A['by_kind'].get(kind)

@@ -67,3 +67,9 @@ Needing validation, all invented or uncalibrated:
 
 - 68 unit tests (`node --test tests/*.test.mjs`) and four acceptance suites (`tests/run-all.sh`). All pass on this branch after the replay hooks were added. The hooks are inert unless a run passes `cfg.track`, `cfg.hardware`, `cfg.noCrosslinks` or a registered policy name.
 - None of the existing tests exercise historical inputs. New tests are in `benchmark/tests/`.
+
+## Findings from the executed benchmark (added after the runs; the engine was not changed)
+
+- **Latch-up detection threshold is absolute.** `sim/maintenance.js` flags a latch-up when the smoothed current residual exceeds 12 W for 20 s, a value sized for the site's default 380 W processor (`sim/hardware.js`). The benchmark's micro latch-up draws 15% of the part's maximum power (3.75 W on the Orin NX class, 9 W on the AGX class), so Vantage detected none of them (0 of 75 and 0 of 50). Baseline E uses a threshold relative to the part (8% of maximum power) and detected all of them.
+- **Verification guard goes below the conventional default.** On these parts the guard set verification to about 0.04% of compute, against the 13% default that policies A, B and C keep, so Vantage let through more transient wrong outputs than doing nothing (2,405 against 319 in the main arm).
+- Both are reported in BENCHMARK_REPORT.md. Fixing either requires a new, pre-registered run; the published results are for the engine as committed.

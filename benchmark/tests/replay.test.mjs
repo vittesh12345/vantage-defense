@@ -159,10 +159,11 @@ test('browser core: the page worker setup (24-satellite subset, re-indexed slots
   });
   const W = core.windowFromBuffer({ ...hdr, nsat: SLOTS.length, satellites: SLOTS.map((i) => hdr.satellites[i]) }, sub);
   const ap8 = JSON.parse(fs.readFileSync(path.join(PROC, '..', 'ap8_p30_grid.json'), 'utf8'));
-  core.setProvider({ window: () => W, ap8: (w) => core.ap8FromJson(ap8, w) });
+  const pageProvider = { window: () => W, ap8: (w) => core.ap8FromJson(ap8, w) };
   for (const policy of ['vantage', 'tuned-scheduler']) {
     const job = { id: 'b', window: 'S20031027', hw: 'orin-nx', policy, seed: 31, durationSec: 30 * 3600, incidents: true, seriesEvery: 900, tuned: { fluxDmr: 50, fluxTmr: 1e12, katSec: 240 } };
-    const node = runJob({ ...job, slots: SLOTS });
+    const node = runJob({ ...job, slots: SLOTS }); // run.mjs installs its file provider on every call
+    core.setProvider(pageProvider); // so install the page's provider again right before the browser-style run
     const browser = core.runJob({ ...job, slots: SLOTS.map((_, k) => k) });
     assert.equal(strip(browser), strip(node), policy);
   }
