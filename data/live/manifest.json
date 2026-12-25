@@ -1,12 +1,12 @@
 {
  "schema": "vantage.live-manifest/1",
- "generatedAt": "2026-12-25T15:44:06.218Z",
+ "generatedAt": "2026-12-25T21:19:43.432Z",
  "parts": {
   "core": {
    "file": "gp-core.json",
    "status": "ok",
-   "fetchedAt": "2026-12-25T15:44:06.218Z",
-   "lastAttempt": "2026-12-25T15:44:06.218Z",
+   "fetchedAt": "2026-12-25T21:19:43.432Z",
+   "lastAttempt": "2026-12-25T21:19:43.432Z",
    "count": 1018,
    "epochMin": "2026-12-16T02:20:44.339Z",
    "epochMax": "2026-12-25T08:15:08.650Z",
@@ -25,15 +25,15 @@
   "spaceweather": {
    "file": "space-weather.json",
    "status": "ok",
-   "fetchedAt": "2026-12-25T15:44:06.218Z",
-   "lastAttempt": "2026-12-25T15:44:06.218Z",
+   "fetchedAt": "2026-12-25T21:19:43.432Z",
+   "lastAttempt": "2026-12-25T21:19:43.432Z",
    "latestProtons": [
-    "2026-12-25T15:35:00.000Z",
-    0.3389495015144348
+    "2026-12-25T21:10:00.000Z",
+    0.5962963104248047
    ],
    "latestKp": [
-    "2026-12-25T12:00:00.000Z",
-    3
+    "2026-12-25T18:00:00.000Z",
+    2.33
    ],
    "error": null
   }
