@@ -1,39 +1,39 @@
 {
  "schema": "vantage.live-manifest/1",
- "generatedAt": "2026-12-24T18:44:24.251Z",
+ "generatedAt": "2026-12-25T00:15:10.329Z",
  "parts": {
   "core": {
    "file": "gp-core.json",
-   "status": "kept-previous",
-   "fetchedAt": "2026-12-24T11:28:37.081Z",
-   "lastAttempt": "2026-12-24T18:44:24.251Z",
+   "status": "ok",
+   "fetchedAt": "2026-12-25T00:15:10.329Z",
+   "lastAttempt": "2026-12-25T00:15:10.329Z",
    "count": 1018,
    "epochMin": "2026-12-16T02:20:44.339Z",
-   "epochMax": "2026-12-24T05:25:11.495Z",
-   "error": "fetch failed"
+   "epochMax": "2026-12-24T19:43:30.362Z",
+   "error": null
   },
   "leo": {
    "file": "gp-leo.json",
    "status": "ok",
-   "fetchedAt": "2026-12-24T11:28:37.081Z",
-   "lastAttempt": "2026-12-24T11:28:37.081Z",
+   "fetchedAt": "2026-12-25T00:15:10.329Z",
+   "lastAttempt": "2026-12-25T00:15:10.329Z",
    "count": 15191,
    "epochMin": "2026-12-07T19:15:05.249Z",
-   "epochMax": "2026-12-24T06:07:50.467Z",
+   "epochMax": "2026-12-24T22:40:58.704Z",
    "error": null
   },
   "spaceweather": {
    "file": "space-weather.json",
    "status": "ok",
-   "fetchedAt": "2026-12-24T18:44:24.251Z",
-   "lastAttempt": "2026-12-24T18:44:24.251Z",
+   "fetchedAt": "2026-12-25T00:15:10.329Z",
+   "lastAttempt": "2026-12-25T00:15:10.329Z",
    "latestProtons": [
-    "2026-12-24T18:35:00.000Z",
-    0.45317351818084717
+    "2026-12-25T00:05:00.000Z",
+    0.3136139512062073
    ],
    "latestKp": [
-    "2026-12-24T15:00:00.000Z",
-    5.33
+    "2026-12-24T21:00:00.000Z",
+    3.67
    ],
    "error": null
   }
