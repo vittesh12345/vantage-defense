@@ -1,6 +1,6 @@
 {
  "schema": "vantage.live-manifest/1",
- "generatedAt": "2026-12-26T20:08:00.193Z",
+ "generatedAt": "2026-12-26T23:40:10.792Z",
  "parts": {
   "core": {
    "file": "gp-core.json",
@@ -24,18 +24,18 @@
   },
   "spaceweather": {
    "file": "space-weather.json",
-   "status": "kept-previous",
-   "fetchedAt": "2026-12-26T14:54:45.647Z",
-   "lastAttempt": "2026-12-26T20:08:00.193Z",
+   "status": "ok",
+   "fetchedAt": "2026-12-26T23:40:10.792Z",
+   "lastAttempt": "2026-12-26T23:40:10.792Z",
    "latestProtons": [
-    "2026-12-26T14:45:00.000Z",
-    0.3005680739879608
+    "2026-12-26T23:30:00.000Z",
+    0.22303734719753265
    ],
    "latestKp": [
-    "2026-12-26T09:00:00.000Z",
-    1
+    "2026-12-26T18:00:00.000Z",
+    2.33
    ],
-   "error": "not JSON: [{\"time_tag\": \"2026-12-25T20:10:00Z\", \"satellite\": 18, \"flux\": 18.415563583374023, \"energy\": \">=1 MeV\"}, {\"time_tag\": \"2"
+   "error": null
   }
  },
  "credits": [
